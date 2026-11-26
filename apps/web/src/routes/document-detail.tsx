@@ -192,7 +192,7 @@ function VersionSwitcher({ doc }: { doc: DocumentDetail }) {
       <SelectTrigger
         size="sm"
         aria-label="Version"
-        className="-ml-2 justify-start border-transparent text-foreground hover:bg-muted dark:bg-transparent"
+        className="-ml-2 justify-start border-transparent bg-muted text-foreground dark:bg-input/50"
       >
         <LayersIcon
           aria-hidden="true"
