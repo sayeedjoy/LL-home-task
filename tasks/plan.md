@@ -57,46 +57,46 @@ T1 monorepo ─┬─ T2 compose skeleton ────────────�
 ## Task List (summary; details in todo.md)
 
 ### Phase 1: Foundation
-- [ ] T1 Monorepo skeleton with a working turbo pipeline
-- [ ] T2 Docker Compose skeleton (pg, redis, migrate, api, worker, web stubs)
-- [ ] T3 Drizzle schema, migrations, Testcontainers harness
+- [x] T1 Monorepo skeleton with a working turbo pipeline
+- [x] T2 Docker Compose skeleton (pg, redis, migrate, api, worker, web stubs)
+- [x] T3 Drizzle schema, migrations, Testcontainers harness
 
 ### Phase 2: Pure extraction logic (test-first)
-- [ ] T4 Normalization, evidence existence, value derivation
-- [ ] T5 Field defs, prompt builder, response → one record per field, fixture provider
-- [ ] T6 Carry-over decision function
+- [x] T4 Normalization, evidence existence, value derivation
+- [x] T5 Field defs, prompt builder, response → one record per field, fixture provider
+- [x] T6 Carry-over decision function
 
 ### Checkpoint A
 
 ### Phase 3: Job lifecycle (highest risk)
-- [ ] T7 Upload API: outbox transaction, 202, 409 for a version in progress
-- [ ] T8 Worker happy path: dispatcher, claim, heartbeat, fenced commit
-- [ ] T9 Sweeper, retry transitions, manual retry, chaos integration tests
+- [x] T7 Upload API: outbox transaction, 202, 409 for a version in progress
+- [x] T8 Worker happy path: dispatcher, claim, heartbeat, fenced commit
+- [x] T9 Sweeper, retry transitions, manual retry, chaos integration tests
 
 ### Checkpoint B
 
 ### Phase 4: Review backend
-- [ ] T10 Read endpoints, review endpoint, progress
-- [ ] T11 Carry-over in the commit transaction + revised invoice integration test
-- [ ] T12 Seed service + full `docker compose up`
+- [x] T10 Read endpoints, review endpoint, progress
+- [x] T11 Carry-over in the commit transaction + revised invoice integration test
+- [x] T12 Seed service + full `docker compose up`
 - [ ] T13 Anthropic provider + real-LLM run on all fixtures
 
 ### Checkpoint C
 
 ### Phase 5: Review UI
-- [ ] T14 Web shell, document list with polling, upload dialog
-- [ ] T15 Detail page: values beside quotes, approve/correct, gaps, highlight
-- [ ] T16 New version (409 messaging), retry, previous-value display, version switcher
+- [x] T14 Web shell, document list with polling, upload dialog
+- [x] T15 Detail page: values beside quotes, approve/correct, gaps, highlight
+- [x] T16 New version (409 messaging), retry, previous-value display, version switcher
 
 ### Checkpoint D
 
 ### Phase 6: Model selection (droppable)
-- [ ] T17 `GET /models` catalog with cache + snapshot; validation on upload and retry
-- [ ] T18 OpenRouter provider
-- [ ] T19 Model dropdown with logos
+- [x] T17 `GET /models` catalog with cache + snapshot; validation on upload and retry
+- [x] T18 OpenRouter provider
+- [x] T19 Model dropdown with logos
 
 ### Phase 7: Ship
-- [ ] T20 README (brief §7) + `.env.example`
+- [x] T20 README (brief §7) + `.env.example`
 - [ ] T21 Final verification on a clean clone + submission checklist
 
 ### Checkpoint E

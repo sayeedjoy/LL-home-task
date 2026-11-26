@@ -21,10 +21,10 @@ A reviewer uploads a PDF (invoice, lease or market report). An LLM extracts the 
 | API | Fastify 5, `@fastify/multipart`, Zod via `fastify-type-provider-zod` |
 | DB | Postgres 17, Drizzle ORM + drizzle-kit migrations |
 | Queue | Redis 7, BullMQ |
-| PDF text | `pdf-parse` (or `unpdf`); pinned and wrapped behind one function |
-| LLM | Two providers. **Anthropic:** `@anthropic-ai/sdk`, forced tool use with a JSON schema. **OpenRouter:** OpenAI-compatible REST at `https://openrouter.ai/api/v1`, `response_format: json_schema` (strict) with `provider.require_parameters: true`. Both use `temperature: 0`. Defaults: `LLM_PROVIDER=anthropic`, `LLM_MODEL=claude-sonnet-5-5` |
+| PDF text | `unpdf` (pdfjs), wrapped behind `parsePdf()`. Chosen over `pdf-parse`, which breaks because of a pdfjs version clash |
+| LLM | Two providers. **Anthropic:** `@anthropic-ai/sdk`, structured outputs (`output_config.format` JSON Schema), effort `low`, server-side refusal `fallbacks: "default"` on models that support it. There is no forced `tool_choice` and no `temperature`, because current models reject both. **OpenRouter:** OpenAI-compatible REST at `https://openrouter.ai/api/v1`, `response_format: json_schema` (strict) with `provider.require_parameters: true`. Defaults: `anthropic/claude-sonnet-5-5` with a key, otherwise `fixture` |
 | Model catalog | [models.dev](https://models.dev) `api.json` (MIT), fetched and cached by the API. Logos from `https://models.dev/logos/{id}.svg` |
-| Web | Vite + React 19, TanStack Query (polling), react-router, shadcn/ui, Tailwind |
+| Web | Vite + React 19, TanStack Query (polling), react-router, Tailwind v4, **shadcn/ui** initialised with preset `b1YmpVjjk` (base-nova style on Base UI primitives, Geist font, lucide icons). The model picker is shadcn Popover + Command (cmdk) |
 | Tests | Vitest; Testcontainers (Postgres + Redis) for integration tests |
 | Lint/format | ESLint (flat config, typescript-eslint), Prettier |
 
@@ -81,7 +81,7 @@ The job also carries `llm_provider` (`anthropic|openrouter|fixture`) and `llm_mo
 
 **extraction_attempts**: one row per claim. `id`, `job_id fk`, `dispatch_seq`, `attempt_token`, `llm_provider`, `llm_model`, `prompt jsonb`, `raw_response jsonb null`, `outcome` (`succeeded|failed|abandoned`), `error null`, `started_at`, `finished_at null`.
 
-**extracted_values**: `id uuid pk`, `document_version_id fk`, `extraction_attempt_id fk`, `field_key`, `field_type`, `value_raw text null`, `value_normalized text null` (canonical string: ISO date, decimal string, etc.), `evidence text null`, `gap_reason null` (see below), `warnings jsonb default []`, `previous_value_id fk null` (the same field's value in the prior version), `created_at`. **Unique `(document_version_id, field_key)`.**
+**extracted_values**: `id uuid pk`, `document_version_id fk`, `extraction_attempt_id fk`, `field_key`, `field_type`, `value_raw text null`, `value_normalized text null` (canonical string: ISO date, decimal string, etc.), `evidence text null`, `gap_reason null` (see below), `gap_detail text null` (a readable explanation, including the model's reason), `warnings jsonb default []`, `previous_value_id fk null` (the same field's value in the prior version), `created_at`. **Unique `(document_version_id, field_key)`.**
 
 Gap reasons: `NOT_FOUND`, `EVIDENCE_NOT_IN_TEXT`, `EMPTY_EVIDENCE`, `TYPE_INVALID`, `VALUE_EVIDENCE_MISMATCH`, `MISSING_FROM_RESPONSE`.
 
@@ -111,9 +111,9 @@ The dispatcher runs in the worker at startup and every 2 s. It selects `status='
 
 ### Claim, lease, heartbeat
 
-When the worker receives a BullMQ job, it runs `UPDATE … SET status='running', attempt_token=gen_random_uuid(), lease_expires_at=now()+60s … WHERE id=$1 AND status='queued' AND dispatch_seq=$2 RETURNING`. Zero rows means the job is a no-op ack. Lease times always use Postgres `now()`.
+When the worker receives a BullMQ job, it runs `UPDATE … SET status='running', attempt_token=gen_random_uuid(), lease_expires_at=now()+30s … WHERE id=$1 AND status='queued' AND dispatch_seq=$2 RETURNING`. Zero rows means the job is a no-op ack. Lease times always use Postgres `now()`.
 
-A heartbeat runs every 10 s: `UPDATE … SET lease_expires_at=now()+60s WHERE id=$1 AND attempt_token=$2`. If it updates zero rows, the worker aborts the LLM call (`AbortController`) and records the attempt as `abandoned`.
+A heartbeat runs every 5 s (`LEASE_MS`/`HEARTBEAT_MS` configurable): `UPDATE … SET lease_expires_at=now()+30s WHERE id=$1 AND attempt_token=$2`. If it updates zero rows, the worker aborts the LLM call (`AbortController`) and records the attempt as `abandoned`.
 
 ### Extraction attempt
 

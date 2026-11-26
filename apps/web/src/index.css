@@ -1,0 +1,201 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/source-serif-4";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * "Proofreader's desk": cool paper, ink-navy text, a blue pencil for actions,
+ * a red pencil for gaps, and a highlighter reserved for evidence marks only.
+ */
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --font-serif: "Source Serif 4 Variable", ui-serif, Georgia, serif;
+
+  --color-highlight: var(--highlight);
+  --color-highlight-active: var(--highlight-active);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-state-pending: var(--state-pending);
+  --color-state-gap: var(--state-gap);
+  --color-state-approved: var(--state-approved);
+  --color-state-corrected: var(--state-corrected);
+  --color-state-carried: var(--state-carried);
+  --color-paper: var(--paper);
+
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --background: oklch(0.975 0.003 260); /* #F6F7F9 cool paper */
+  --foreground: oklch(0.245 0.03 262); /* #1A2233 ink */
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.245 0.03 262);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.245 0.03 262);
+  --primary: oklch(0.47 0.19 268); /* #3046C9 blue pencil */
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.948 0.008 262);
+  --secondary-foreground: oklch(0.245 0.03 262);
+  --muted: oklch(0.948 0.006 262);
+  --muted-foreground: oklch(0.5 0.022 262);
+  --accent: oklch(0.94 0.025 268);
+  --accent-foreground: oklch(0.3 0.08 268);
+  --destructive: oklch(0.56 0.17 33); /* #C8432B red pencil */
+  --border: oklch(0.905 0.01 262);
+  --input: oklch(0.88 0.012 262);
+  --ring: oklch(0.47 0.19 268);
+  --paper: oklch(1 0 0);
+
+  --highlight: oklch(0.93 0.13 98); /* #FFE16A, softened for long passages */
+  --highlight-active: oklch(0.88 0.17 92);
+  --highlight-foreground: oklch(0.245 0.03 262);
+
+  --state-pending: oklch(0.47 0.19 268);
+  --state-gap: oklch(0.56 0.17 33);
+  --state-approved: oklch(0.52 0.11 155);
+  --state-corrected: oklch(0.6 0.12 75);
+  --state-carried: oklch(0.62 0.07 215);
+
+  --chart-1: var(--state-pending);
+  --chart-2: var(--state-gap);
+  --chart-3: var(--state-approved);
+  --chart-4: var(--state-corrected);
+  --chart-5: var(--state-carried);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0.002 260);
+  --sidebar-foreground: oklch(0.245 0.03 262);
+  --sidebar-primary: oklch(0.47 0.19 268);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.948 0.008 262);
+  --sidebar-accent-foreground: oklch(0.245 0.03 262);
+  --sidebar-border: oklch(0.905 0.01 262);
+  --sidebar-ring: oklch(0.47 0.19 268);
+}
+
+.dark {
+  --background: oklch(0.185 0.016 262);
+  --foreground: oklch(0.95 0.006 260);
+  --card: oklch(0.22 0.018 262);
+  --card-foreground: oklch(0.95 0.006 260);
+  --popover: oklch(0.235 0.02 262);
+  --popover-foreground: oklch(0.95 0.006 260);
+  --primary: oklch(0.7 0.14 268);
+  --primary-foreground: oklch(0.18 0.03 262);
+  --secondary: oklch(0.27 0.018 262);
+  --secondary-foreground: oklch(0.95 0.006 260);
+  --muted: oklch(0.27 0.016 262);
+  --muted-foreground: oklch(0.72 0.016 262);
+  --accent: oklch(0.29 0.04 268);
+  --accent-foreground: oklch(0.92 0.03 268);
+  --destructive: oklch(0.7 0.16 30);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.7 0.14 268);
+  --paper: oklch(0.215 0.016 262);
+
+  --highlight: oklch(0.83 0.13 95);
+  --highlight-active: oklch(0.88 0.16 95);
+  --highlight-foreground: oklch(0.2 0.03 262);
+
+  --state-pending: oklch(0.7 0.14 268);
+  --state-gap: oklch(0.7 0.16 30);
+  --state-approved: oklch(0.72 0.12 155);
+  --state-corrected: oklch(0.78 0.12 80);
+  --state-carried: oklch(0.74 0.07 215);
+
+  --sidebar: oklch(0.22 0.018 262);
+  --sidebar-foreground: oklch(0.95 0.006 260);
+  --sidebar-primary: oklch(0.7 0.14 268);
+  --sidebar-primary-foreground: oklch(0.18 0.03 262);
+  --sidebar-accent: oklch(0.27 0.018 262);
+  --sidebar-accent-foreground: oklch(0.95 0.006 260);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.7 0.14 268);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+@layer components {
+  /* Evidence marks in the document pane: a highlighter stroke, not a box. */
+  .evidence-mark {
+    background-color: var(--highlight);
+    color: var(--highlight-foreground);
+    border-radius: 0.2em 0.35em 0.25em 0.4em;
+    padding: 0.05em 0.12em;
+    margin: 0 -0.12em;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+    transition: background-color 150ms ease-out;
+  }
+  /* A quote in the value list: plain until its value is selected. */
+  .evidence-mark[data-active="false"] {
+    background-color: transparent;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklch, var(--highlight) 80%, transparent);
+    text-decoration-thickness: 0.3em;
+    text-underline-offset: -0.12em;
+    text-decoration-skip-ink: none;
+  }
+
+  /* Monochrome models.dev logos: rendered as a mask so they follow currentColor. */
+  .logo-mask {
+    background-color: currentColor;
+    mask-size: contain;
+    mask-repeat: no-repeat;
+    mask-position: center;
+  }
+}

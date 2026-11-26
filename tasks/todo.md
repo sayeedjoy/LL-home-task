@@ -8,7 +8,7 @@ Spec: [SPEC.md](../SPEC.md) · Plan: [plan.md](plan.md)
 
 ## Phase 1: Foundation
 
-### - [ ] T1: Monorepo skeleton with a working turbo pipeline
+### - [x] T1: Monorepo skeleton with a working turbo pipeline
 Set up a pnpm workspace with `apps/{api,worker,web}` and `packages/{shared,extraction,database,queue}`, a base tsconfig (strict, ESM), ESLint flat config, Prettier, and Vitest. `turbo.json` defines `build`, `test`, `lint`, `typecheck` and `dev`, with `^build` dependencies. Each package has a trivial export and one test.
 - **Acceptance:**
   - `pnpm build`, `pnpm test`, `pnpm lint` and `pnpm typecheck` succeed from the root.
@@ -18,7 +18,7 @@ Set up a pnpm workspace with `apps/{api,worker,web}` and `packages/{shared,extra
 - **Files:** `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `tsconfig.base.json`, `eslint.config.js`, per-package `package.json`/`tsconfig.json`
 - **Deps:** none · **Size:** M
 
-### - [ ] T2: Docker Compose skeleton
+### - [x] T2: Docker Compose skeleton
 Compose runs `postgres:17`, `redis:7`, a one-shot `migrate`, and `api`, `worker` and `web` services. Use one multi-stage Node Dockerfile using `turbo prune --docker`, plus a web Dockerfile that serves the Vite build. The API has `GET /health`, which checks Postgres. Add healthchecks and `depends_on: condition`.
 - **Acceptance:**
   - `docker compose up` from a clean state brings every service up healthy.
@@ -28,7 +28,7 @@ Compose runs `postgres:17`, `redis:7`, a one-shot `migrate`, and `api`, `worker`
 - **Files:** `docker-compose.yml`, `docker/node.Dockerfile`, `docker/web.Dockerfile`, `.dockerignore`, `apps/api/src/server.ts`
 - **Deps:** T1 · **Size:** M
 
-### - [ ] T3: Drizzle schema, migrations, Testcontainers harness
+### - [x] T3: Drizzle schema, migrations, Testcontainers harness
 Write every table from SPEC §Domain Model: enums, the unique `(document_version_id, field_key)` constraint, and the partial index on jobs. Generate migrations with drizzle-kit and add a `migrate` script. Add a test helper that starts Postgres and Redis containers once per file and truncates between tests.
 - **Acceptance:**
   - Migrations apply to an empty database.
@@ -40,7 +40,7 @@ Write every table from SPEC §Domain Model: enums, the unique `(document_version
 
 ## Phase 2: Pure extraction logic (test-first)
 
-### - [ ] T4: Normalization, evidence existence, value derivation
+### - [x] T4: Normalization, evidence existence, value derivation
 First capture the chosen parser's actual output for all 4 PDFs into `packages/extraction/test/fixtures/*.txt`. Then implement `normalize`, `checkEvidence` (with match count) and `deriveValue(type, evidence, value)` for string, date, money, number and percent, following SPEC §Evidence validation.
 - **Acceptance:**
   - The lease rent quote that the parser splits across a line break matches.
@@ -53,7 +53,7 @@ First capture the chosen parser's actual output for all 4 PDFs into `packages/ex
 - **Files:** `src/pdf.ts`, `src/normalize.ts`, `src/evidence.ts`, `src/derive.ts`, `*.test.ts`
 - **Deps:** T1 · **Size:** M
 
-### - [ ] T5: Field defs, prompt builder, response → records, fixture provider
+### - [x] T5: Field defs, prompt builder, response → records, fixture provider
 Add a typed loader for `expected-fields.json` (in `shared`) and a prompt builder that produces the structured-output JSON schema. `toRecords(fields, llmResponse, normalizedText)` returns **exactly one** record per expected field, with gap reasons and warnings. Define the `LlmProvider` interface and a `FixtureProvider` with canned responses keyed by PDF sha256, plus a "fabricate" mode for tests.
 - **Acceptance:**
   - An omitted field becomes `MISSING_FROM_RESPONSE`.
@@ -64,7 +64,7 @@ Add a typed loader for `expected-fields.json` (in `shared`) and a prompt builder
 - **Files:** `packages/shared/src/fields.ts`, `packages/extraction/src/{prompt,records,provider,fixture-provider}.ts`, `test/fixtures/responses/*.json`
 - **Deps:** T4 · **Size:** M
 
-### - [ ] T6: Carry-over decision function
+### - [x] T6: Carry-over decision function
 `decideCarryOver(prev: {value, review} | null, next: record, nextNormalizedText)` returns `carry | pending | pending+DISAGREES_WITH_PREVIOUS_REVIEW`, following SPEC §Carry-over (including the both-gaps clause).
 - **Acceptance:**
   - Using the real v1 and v2 invoice text and realistic records, only `due_date` and `total_amount` come back pending.
@@ -81,7 +81,7 @@ Add a typed loader for `expected-fields.json` (in `shared`) and a prompt builder
 
 ## Phase 3: Job lifecycle (highest risk)
 
-### - [ ] T7: Upload API (outbox transaction, 202, 409)
+### - [x] T7: Upload API (outbox transaction, 202, 409)
 Add `POST /documents` and `POST /documents/:id/versions` with Fastify, `@fastify/multipart` and Zod. One transaction inserts the document, locks it `FOR UPDATE`, checks the current job, inserts the version and job, and sets `current_version_id`. Zod contracts live in `shared`. Repositories live in `database`.
 - **Acceptance:**
   - Upload returns 202 with a queued job row, and the code path makes no Redis call.
@@ -92,7 +92,7 @@ Add `POST /documents` and `POST /documents/:id/versions` with Fastify, `@fastify
 - **Files:** `apps/api/src/routes/documents.ts`, `packages/database/src/repos/{documents,jobs}.ts`, `packages/shared/src/api.ts`, tests
 - **Deps:** T3, T5 · **Size:** M
 
-### - [ ] T8: Worker happy path (dispatcher, claim, heartbeat, fenced commit)
+### - [x] T8: Worker happy path (dispatcher, claim, heartbeat, fenced commit)
 The `queue` package holds the BullMQ connection and `jobIdFor(job)`. The worker has:
 - a dispatcher loop (every 2 s and at startup);
 - a consumer that atomically claims the job, records an attempt, parses the PDF, calls the provider (fixture), builds records, and commits in one guarded transaction;
@@ -106,7 +106,7 @@ Intervals come from env so tests can shorten them.
 - **Files:** `packages/queue/src/index.ts`, `apps/worker/src/{dispatcher,consumer,heartbeat,commit}.ts`, tests
 - **Deps:** T7 · **Size:** M
 
-### - [ ] T9: Sweeper, retry transitions, manual retry, chaos tests
+### - [x] T9: Sweeper, retry transitions, manual retry, chaos tests
 Add the sweeper (every 2 s and at startup), the failure transition (`attempt < 3` → requeue with `dispatch_seq+1`, otherwise `failed`), terminal parse failures, and `POST /documents/:id/retry`. Write the integration tests for priority tests 1–3.
 - **Acceptance:**
   - (1) Killing the worker mid-LLM call, then `FLUSHALL`, then starting a new worker → `succeeded` with no manual action.
@@ -124,7 +124,7 @@ Add the sweeper (every 2 s and at startup), the failure transition (`attempt < 3
 
 ## Phase 4: Review backend
 
-### - [ ] T10: Read endpoints, review endpoint, progress
+### - [x] T10: Read endpoints, review endpoint, progress
 Add `GET /documents`, `GET /documents/:id`, `GET /documents/:id/versions/:version`, `GET /documents/:id/progress` and `POST /values/:id/review`, with shapes as in SPEC §Read endpoints. State and progress are derived from the latest review. Reviews are append-only.
 - **Acceptance:**
   - approve, correct (with a value and an optional note) and correcting a gap all work, and the state changes accordingly.
@@ -135,7 +135,7 @@ Add `GET /documents`, `GET /documents/:id`, `GET /documents/:id/versions/:versio
 - **Files:** `apps/api/src/routes/{documents-read,values}.ts`, `packages/database/src/repos/{values,reviews}.ts`, `packages/shared/src/api.ts`
 - **Deps:** T9 · **Size:** M
 
-### - [ ] T11: Carry-over in the commit + revised invoice integration test
+### - [x] T11: Carry-over in the commit + revised invoice integration test
 Inside the T8 commit transaction, load the previous version's values and current reviews, run `decideCarryOver`, insert carried-over reviews, and set `previous_value_id` and warnings.
 - **Acceptance (priority test 5):**
   - Seed v1, review all five values (including one correction), upload v2 → exactly `due_date` and `total_amount` are pending with `previous` populated, and the other three are `carried_over`.
@@ -144,7 +144,7 @@ Inside the T8 commit transaction, load the previous version's values and current
 - **Files:** `apps/worker/src/commit.ts`, `packages/database/src/repos/reviews.ts`, `apps/worker/test/carry-over.int.test.ts`
 - **Deps:** T6, T10 · **Size:** S
 
-### - [ ] T12: Seed service + full `docker compose up`
+### - [x] T12: Seed service + full `docker compose up`
 Add a `seed` script that reads `documents.json`, uploads v1 of each document through the same upload service function, and is idempotent by fixture id. Add the compose `seed` service after `migrate`, with `LLM_PROVIDER` defaulting to `fixture` when no key is set.
 - **Acceptance:**
   - `docker compose down -v && docker compose up` → 3 documents, all `extracted`, with no key configured.
@@ -153,7 +153,7 @@ Add a `seed` script that reads `documents.json`, uploads v1 of each document thr
 - **Files:** `packages/database/src/seed.ts`, `docker-compose.yml`
 - **Deps:** T11 · **Size:** S
 
-### - [ ] T13: Anthropic provider + real-LLM run
+### - [~] T13: Anthropic provider + real-LLM run — provider built and unit-tested; real-key run NOT done (no key on this machine)
 Implement `AnthropicProvider` with forced tool use, a JSON schema, `temperature 0`, and `AbortSignal` support. Store the raw response, including when it's invalid. Run all 4 PDFs against a real model and save the responses as the fixture provider's canned data.
 - **Acceptance:**
   - All 3 seeded documents extract with a real key.
@@ -170,7 +170,7 @@ Implement `AnthropicProvider` with forced tool use, a JSON schema, `temperature 
 
 ## Phase 5: Review UI
 
-### - [ ] T14: Web shell, document list with polling, upload dialog
+### - [x] T14: Web shell, document list with polling, upload dialog
 Use Vite, React 19, Tailwind, shadcn, TanStack Query and react-router. The API client is typed from the `shared` schemas. The list page shows type, title, version, a status badge and a progress bar with "N need review". `refetchInterval` is 2 s only while any document is non-terminal. The upload dialog takes a type and a file.
 - **Acceptance:**
   - Uploading shows `queued` → `extracting` → `extracted` with no manual refresh.
@@ -179,7 +179,7 @@ Use Vite, React 19, Tailwind, shadcn, TanStack Query and react-router. The API c
 - **Files:** `apps/web/src/{main,api,routes/list,components/upload-dialog}.tsx`
 - **Deps:** T10 · **Size:** M
 
-### - [ ] T15: Detail page (values beside quotes, approve/correct, gaps, highlight)
+### - [x] T15: Detail page (values beside quotes, approve/correct, gaps, highlight)
 Rows are ordered pending → gaps → reviewed. Each row shows the field, the effective value (the extracted value under it if corrected), the quote, a state badge and warnings. Approve and correct actions are inline; correct opens a value and note form. Gaps show their reason in a visible style. The document text pane highlights the selected quote, or every occurrence if ambiguous.
 - **Acceptance:**
   - Within 5 seconds of opening a document, it's clear how many values need attention and which ones.
@@ -188,7 +188,7 @@ Rows are ordered pending → gaps → reviewed. Each row shows the field, the ef
 - **Files:** `apps/web/src/routes/detail.tsx`, `components/{value-row,review-form,doc-text}.tsx`
 - **Deps:** T14 · **Size:** M
 
-### - [ ] T16: New version, retry, previous-value display, version switcher
+### - [x] T16: New version, retry, previous-value display, version switcher
 The new-version upload is disabled while a version is in progress, and a 409 shows its reason. Failed documents show `last_error` and a Retry button. Changed values show "was X · approved/corrected". Carried-over values have their own badge. A read-only version switcher shows older versions.
 - **Acceptance:**
   - The full v1 → review → v2 flow works in the browser, ending with exactly 2 values to review.
@@ -204,7 +204,7 @@ The new-version upload is disabled while a version is in progress, and a 409 sho
 
 ## Phase 6: Model selection (droppable)
 
-### - [ ] T17: `GET /models` catalog + validation
+### - [x] T17: `GET /models` catalog + validation
 Fetch `https://models.dev/api.json`, trim it to anthropic and openrouter, filter it (structured output or tool call, not deprecated, text input), and map each model to `{provider, id, name, lab, logoUrl, costIn, costOut, context}`. Cache in memory for 6 h and fall back to the committed `models-snapshot.json`. Report `configured` per provider. Accept optional `provider` and `model` on upload and retry, returning 400 `MODEL_UNAVAILABLE` if invalid. The job and attempt record the provider and model.
 - **Acceptance:**
   - With the network blocked, the snapshot is served.
@@ -214,7 +214,7 @@ Fetch `https://models.dev/api.json`, trim it to anthropic and openrouter, filter
 - **Files:** `apps/api/src/models-catalog.ts`, `apps/api/src/routes/models.ts`, `packages/shared/src/models-snapshot.json`, `scripts/snapshot-models.ts`
 - **Deps:** T13 · **Size:** M
 
-### - [ ] T18: OpenRouter provider
+### - [x] T18: OpenRouter provider
 OpenAI-compatible `POST /chat/completions` with `response_format: json_schema` (strict), `provider.require_parameters: true`, `temperature 0` and an AbortSignal. Store the raw response. The worker picks the provider per job.
 - **Acceptance:**
   - One OpenRouter model (e.g. `anthropic/claude-sonnet-5.5`) extracts all fixtures successfully.
@@ -223,7 +223,7 @@ OpenAI-compatible `POST /chat/completions` with `response_format: json_schema` (
 - **Files:** `packages/extraction/src/providers/openrouter.ts`, `apps/worker/src/providers.ts`
 - **Deps:** T17 · **Size:** S
 
-### - [ ] T19: Model dropdown with logos
+### - [x] T19: Model dropdown with logos
 A shadcn Command combobox, grouped by provider, with search. Rows show the lab logo (a CSS `mask-image` with `currentColor`), the name and `$in/$out per M`. Providers without a key are disabled with a hint. It's used in the upload, new-version and retry dialogs.
 - **Acceptance:**
   - Logos render correctly in light and dark themes.
@@ -235,14 +235,14 @@ A shadcn Command combobox, grouped by provider, with search. Rows show the lab l
 
 ## Phase 7: Ship
 
-### - [ ] T20: README + `.env.example`
+### - [x] T20: README + `.env.example`
 Cover every item in brief §7: how to run it and what to click first; the monorepo layout and why; the schema and why; the Redis/Postgres split and consistency on failure; the open decisions (correction-as-annotation, 409 superseding, polling, the carry-over rule and its known limitation, the median-income limitation); what was cut; what changes at 10k documents.
 - **Acceptance:** someone new can follow it from a clean clone, and every brief §7 bullet has a section.
 - **Verify:** read it top to bottom while following the steps
 - **Files:** `README.md`, `.env.example`
 - **Deps:** T16 (T19 if done) · **Size:** S
 
-### - [ ] T21: Final verification + submission checklist
+### - [~] T21: Final verification + submission checklist — clean rebuild + crash drill done; push, gist, video, deploy are yours
 - **Acceptance:**
   - On a fresh clone: `docker compose up` → seeded and extracted.
   - Run the manual chaos script: `docker compose restart` mid-run, `FLUSHALL`, a 409 upload, the v2 flow.

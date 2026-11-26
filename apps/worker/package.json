@@ -1,0 +1,25 @@
+{
+  "name": "@app/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch --clear-screen=false src/index.ts",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@app/database": "workspace:*",
+    "@app/queue": "workspace:*",
+    "@app/shared": "workspace:*",
+    "ioredis": "^6.1.0"
+  },
+  "devDependencies": {
+    "@app/extraction": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "tsx": "^4.23.15"
+  }
+}
