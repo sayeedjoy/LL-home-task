@@ -1,18 +1,27 @@
 import type { ExtractionStatus, ValueState } from "@app/shared"
-import { CheckIcon, ClockIcon, CornerDownRightIcon, OctagonXIcon, PencilIcon } from "lucide-react"
+import {
+  CheckIcon,
+  ClockIcon,
+  CornerDownRightIcon,
+  OctagonXIcon,
+  PencilIcon,
+} from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Spinner } from "@/components/ui/spinner"
 import { STATE_LABEL } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-const STATUS_LABEL: Record<ExtractionStatus, string> = {
+const STATUS_LABEL: Record<Exclude<ExtractionStatus, "extracted">, string> = {
   queued: "Queued",
   extracting: "Extracting",
-  extracted: "Extracted",
   failed: "Failed",
 }
 
+/**
+ * Extraction status, shown only when it needs attention. "Extracted" is the
+ * normal resting state, so it renders nothing rather than a badge on every row.
+ */
 export function StatusBadge({ status }: { status: ExtractionStatus }) {
   switch (status) {
     case "queued":
@@ -30,12 +39,7 @@ export function StatusBadge({ status }: { status: ExtractionStatus }) {
         </Badge>
       )
     case "extracted":
-      return (
-        <Badge variant="outline" className="text-muted-foreground">
-          <CheckIcon data-icon="inline-start" />
-          {STATUS_LABEL.extracted}
-        </Badge>
-      )
+      return null
     case "failed":
       return (
         <Badge variant="destructive">
@@ -54,14 +58,33 @@ const STATE_DOT: Record<ValueState | "gap", string> = {
   carried_over: "bg-state-carried",
 }
 
-export function StateDot({ state, className }: { state: ValueState | "gap"; className?: string }) {
+export function StateDot({
+  state,
+  className,
+}: {
+  state: ValueState | "gap"
+  className?: string
+}) {
   return (
-    <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", STATE_DOT[state], className)} />
+    <span
+      aria-hidden="true"
+      className={cn(
+        "size-2 shrink-0 rounded-full",
+        STATE_DOT[state],
+        className
+      )}
+    />
   )
 }
 
 /** Review state of one value. An unreviewed gap reads as a gap, not as plain "needs review". */
-export function ValueStateBadge({ state, gap }: { state: ValueState; gap: boolean }) {
+export function ValueStateBadge({
+  state,
+  gap,
+}: {
+  state: ValueState
+  gap: boolean
+}) {
   if (state === "pending") {
     return gap ? (
       <Badge variant="destructive">Gap to review</Badge>

@@ -97,6 +97,59 @@ export function displayValue(type: FieldType, value: string | null): string {
   return value
 }
 
+export type ChangeKind =
+  "changed" | "unchanged" | "now_missing" | "now_found" | "still_missing"
+
+export interface Change {
+  kind: ChangeKind
+  version: number
+  /** What the reviewer saw last time: the corrected value if there was one, else the extracted one. */
+  was: string | null
+  review: ReviewDto | null
+}
+
+function changeKind(
+  nowGap: boolean,
+  wasGap: boolean,
+  sameValue: boolean
+): ChangeKind {
+  if (nowGap && wasGap) return "still_missing"
+  if (nowGap) return "now_missing"
+  if (wasGap) return "now_found"
+  return sameValue ? "unchanged" : "changed"
+}
+
+/**
+ * How a value differs from the same field in the previous version. Like the
+ * carry-over rule, it compares *extracted* values, never human corrections.
+ */
+export function describeChange(
+  value: Pick<
+    ValueDto,
+    "fieldType" | "valueNormalized" | "gapReason" | "previous"
+  >
+): Change | null {
+  const previous = value.previous
+  if (!previous) return null
+  const nowGap = value.gapReason !== null
+  const wasGap = previous.gapReason !== null
+  const kind = changeKind(
+    nowGap,
+    wasGap,
+    previous.valueNormalized === value.valueNormalized
+  )
+  const shown = previous.review?.correctedValue ?? previous.valueNormalized
+  return {
+    kind,
+    version: previous.version,
+    was:
+      wasGap && !previous.review?.correctedValue
+        ? null
+        : displayValue(value.fieldType, shown),
+    review: previous.review,
+  }
+}
+
 export function reviewSummary(review: ReviewDto | null): string {
   if (!review) return "not reviewed"
   const verb = review.kind === "approved" ? "approved" : "corrected"

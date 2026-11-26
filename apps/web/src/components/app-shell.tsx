@@ -13,7 +13,14 @@ function Wordmark() {
     >
       <svg viewBox="0 0 32 32" aria-hidden="true" className="size-6">
         <rect width="32" height="32" rx="7" className="fill-foreground" />
-        <rect x="7" y="14" width="18" height="6" rx="1.5" className="fill-highlight" />
+        <rect
+          x="7"
+          y="14"
+          width="18"
+          height="6"
+          rx="1.5"
+          className="fill-highlight"
+        />
         <path
           d="M8 9h16M8 24h11"
           strokeWidth="2.5"
@@ -33,7 +40,8 @@ function ThemeSwitch() {
       value={[theme]}
       onValueChange={(next) => {
         const value = next[0]
-        if (value === "light" || value === "dark" || value === "system") setTheme(value)
+        if (value === "light" || value === "dark" || value === "system")
+          setTheme(value)
       }}
       size="sm"
       aria-label="Color theme"
@@ -69,27 +77,53 @@ export function AppShell() {
 
 export function PageHeader({
   title,
+  eyebrow,
+  media,
   description,
+  meta,
   actions,
   children,
 }: {
   title: ReactNode
+  /** A short label above the title, e.g. the document type. */
+  eyebrow?: ReactNode
+  /** A tile or icon beside the title block. */
+  media?: ReactNode
   description?: ReactNode
+  /** Facts about the subject (version, model, dates), aligned with the title. */
+  meta?: ReactNode
   actions?: ReactNode
   children?: ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="flex min-w-0 flex-col gap-1.5">
-        {children}
-        <h1 className="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-          {title}
-        </h1>
-        {description ? (
-          <p className="max-w-prose text-sm text-pretty text-muted-foreground">{description}</p>
+    <div className="flex flex-col gap-4">
+      {children}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-start gap-4">
+          {media}
+          <div className="flex min-w-0 flex-col gap-1">
+            {eyebrow ? (
+              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                {eyebrow}
+              </p>
+            ) : null}
+            <h1 className="text-2xl font-semibold tracking-tight text-balance break-words sm:text-3xl">
+              {title}
+            </h1>
+            {description ? (
+              <p className="max-w-prose text-sm text-pretty text-muted-foreground">
+                {description}
+              </p>
+            ) : null}
+            {meta ? <div className="mt-2.5">{meta}</div> : null}
+          </div>
+        </div>
+        {actions ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {actions}
+          </div>
         ) : null}
       </div>
-      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   )
 }

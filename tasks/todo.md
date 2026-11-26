@@ -256,3 +256,40 @@ Cover every item in brief §7: how to run it and what to click first; the monore
 ### Checkpoint E
 - [ ] Success criteria 1–10 are met (11 if Phase 6 was done).
 - [ ] Submitted at submit.lomilabs.ai before 2026-11-28 23:59 UTC.
+
+## Phase 8: Review UX revamp (workflow-first)
+
+Scope agreed 2026-11-26: keep the "proofreader's desk" identity (tokens, serif page, highlighter). Change how reviewing *works*, not how the brand looks. Non-goals: new palette or typography, new dependencies, API changes.
+
+### - [x] T22: Stable order + next-pending navigation (pure, tested)
+Rows no longer re-sort under the cursor after a review: the attention order is frozen per version, and new ids append. `nextPending(order, values, fromId)` picks the next pending value after the current one, wrapping.
+- **Acceptance:** approving the top row leaves every row in place; next-pending skips reviewed rows and wraps; returns null when nothing is pending.
+- **Verify:** `apps/web/src/lib/review-nav.test.ts`
+- **Files:** `apps/web/src/lib/review-nav.ts`
+
+### - [x] T23: Keyboard review + auto-advance
+`j`/`k` (and `↓`/`↑`) move the selection, `a` approves, `c` corrects, `Esc` cancels a correction. Shortcuts are ignored while typing, with modifiers, or with a dialog open. After a successful approve/correct, the selection advances to the next pending value and scrolls into view. A hint row in the values panel teaches the keys. The approve mutation lives on the page so the keyboard and the button share one code path.
+- **Acceptance:** a full invoice can be reviewed without the mouse; the document pane follows the selection; read-only versions ignore `a`/`c`.
+- **Verify:** CDP-driven browser run (key events, DOM state) + `review-nav` unit tests
+
+### - [x] T24: Show what changed since the previous version
+`describeChange(value)` classifies `previous` as changed / unchanged / now-missing / now-found / still-missing by comparing *extracted* values (same basis as carry-over). Changed values get a "Changed" tag next to the field name and a `was → now` line; unchanged ones keep a quiet one-liner.
+- **Acceptance:** on invoice v2, `due_date` and `total_amount` read as changed with both values visible; the other three read as unchanged.
+- **Verify:** `format.test.ts` + browser screenshot
+
+### - [x] T25: Quieter status, cleaner list and metadata
+"Extracted" is the normal state, so it's not badged. Only queued/extracting/failed get a badge. The list merges Version + Status into one column; the detail metadata becomes one text line with the version switcher.
+- **Acceptance:** an all-extracted list shows no status badges; a failed or extracting doc still stands out.
+- **Verify:** browser screenshots
+
+### - [x] T26: Mobile overflow — no change needed: measured 0 px overflow at 375 px with device emulation; the clipped first screenshots were headless Chrome's minimum window width
+The detail page and the list must not overflow at 375 px.
+- **Acceptance:** `document.documentElement.scrollWidth <= innerWidth` at 375 px on the list and the detail page.
+- **Verify:** CDP device emulation measurement before and after
+
+### - [x] T27: Detail header revamp + document-type icons
+One icon per document type (invoice: receipt, lease: key, market report: rising bar chart) as a tile beside the title and in each list row. The type becomes a small label above the title; the version (layers icon), model (provider logo) and upload time (calendar icon, full timestamp on hover) sit under the title, aligned with it.
+- **Acceptance:** header metadata aligns with the title; no overflow at 375 px; both themes legible.
+- **Verify:** CDP screenshots (light, dark, 375 px) + keyboard flow rerun
+- **Also:** the upload dialog shows the type icons on its type toggle, and the PDF row has a file icon (upload arrow while empty, check once chosen); both upload and new-version dialogs share it.
+- **Files:** `apps/web/src/components/{document-type,app-shell}.tsx`, `apps/web/src/routes/{document-detail,documents-list}.tsx`, `apps/web/src/components/upload-dialogs.tsx`

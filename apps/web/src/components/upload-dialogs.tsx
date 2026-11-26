@@ -1,8 +1,19 @@
 import { useState, type FormEvent, type ReactElement } from "react"
 import { useNavigate } from "react-router"
-import { DOCUMENT_TYPES, type DocumentType, type ModelChoice } from "@app/shared"
-import { FilePlus2Icon, OctagonXIcon, UploadIcon } from "lucide-react"
+import {
+  DOCUMENT_TYPES,
+  type DocumentType,
+  type ModelChoice,
+} from "@app/shared"
+import {
+  FileCheckCornerIcon,
+  FilePlus2Icon,
+  FileUpIcon,
+  OctagonXIcon,
+  UploadIcon,
+} from "lucide-react"
 
+import { DocumentTypeIcon } from "@/components/document-type"
 import { ModelPicker } from "@/components/model-picker"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -16,8 +27,19 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -29,7 +51,11 @@ const MAX_PDF_BYTES = 10 * 1024 * 1024
 
 function checkPdf(file: File | null): string | null {
   if (!file) return "Choose a PDF to upload."
-  if (file.type && file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) {
+  if (
+    file.type &&
+    file.type !== "application/pdf" &&
+    !/\.pdf$/i.test(file.name)
+  ) {
     return "Only PDF files can be extracted."
   }
   if (file.size > MAX_PDF_BYTES) return "The PDF must be 10 MB or smaller."
@@ -48,18 +74,34 @@ function PdfField({
   return (
     <Field data-invalid={error ? true : undefined}>
       <FieldLabel htmlFor="pdf-file">PDF</FieldLabel>
-      <Input
-        id="pdf-file"
-        type="file"
-        accept="application/pdf,.pdf"
-        aria-invalid={error ? true : undefined}
-        onChange={(e) => onChange(e.currentTarget.files?.[0] ?? null)}
-      />
+      <InputGroup>
+        <InputGroupInput
+          id="pdf-file"
+          type="file"
+          accept="application/pdf,.pdf"
+          aria-invalid={error ? true : undefined}
+          className="cursor-pointer file:mr-2 file:cursor-pointer"
+          onChange={(e) => onChange(e.currentTarget.files?.[0] ?? null)}
+        />
+        <InputGroupAddon>
+          {/* Arrow while empty, check once a file is chosen: state you can read at a glance. */}
+          {file ? (
+            <FileCheckCornerIcon
+              aria-hidden="true"
+              className="text-foreground"
+            />
+          ) : (
+            <FileUpIcon aria-hidden="true" />
+          )}
+        </InputGroupAddon>
+      </InputGroup>
       {error ? (
         <FieldError>{error}</FieldError>
       ) : (
         <FieldDescription>
-          {file ? `${file.name}, ${(file.size / 1024).toFixed(0)} KB` : "Up to 10 MB."}
+          {file
+            ? `${file.name}, ${(file.size / 1024).toFixed(0)} KB`
+            : "Up to 10 MB."}
         </FieldDescription>
       )}
     </Field>
@@ -84,7 +126,9 @@ function ModelField({
 function RequestError({ error }: { error: unknown }) {
   if (!error) return null
   const message =
-    error instanceof ApiRequestError ? error.message : "The API couldn't be reached. Try again."
+    error instanceof ApiRequestError
+      ? error.message
+      : "The API couldn't be reached. Try again."
   const title =
     error instanceof ApiRequestError && error.code === "VERSION_IN_PROGRESS"
       ? "A version is still being extracted"
@@ -101,7 +145,11 @@ function RequestError({ error }: { error: unknown }) {
 function SubmitButton({ pending, label }: { pending: boolean; label: string }) {
   return (
     <Button type="submit" disabled={pending}>
-      {pending ? <Spinner data-icon="inline-start" /> : <UploadIcon data-icon="inline-start" />}
+      {pending ? (
+        <Spinner data-icon="inline-start" />
+      ) : (
+        <UploadIcon data-icon="inline-start" />
+      )}
       {label}
     </Button>
   )
@@ -137,7 +185,10 @@ export function UploadDocumentDialog({ trigger }: { trigger?: ReactElement }) {
         onSuccess: (doc) => {
           setOpen(false)
           reset()
-          toast.add({ title: "Uploaded", description: `Extracting "${doc.title}".` })
+          toast.add({
+            title: "Uploaded",
+            description: `Extracting "${doc.title}".`,
+          })
           void navigate(`/documents/${doc.id}`)
         },
       }
@@ -167,8 +218,8 @@ export function UploadDocumentDialog({ trigger }: { trigger?: ReactElement }) {
           <DialogHeader>
             <DialogTitle>Upload a document</DialogTitle>
             <DialogDescription>
-              Fields are extracted for the document type you choose. Each value comes with the
-              quote it was read from.
+              Fields are extracted for the document type you choose. Each value
+              comes with the quote it was read from.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
@@ -181,13 +232,17 @@ export function UploadDocumentDialog({ trigger }: { trigger?: ReactElement }) {
                 value={[type]}
                 onValueChange={(next) => {
                   const value = next[0]
-                  if (value && (DOCUMENT_TYPES as readonly string[]).includes(value)) {
+                  if (
+                    value &&
+                    (DOCUMENT_TYPES as readonly string[]).includes(value)
+                  ) {
                     setType(value as DocumentType)
                   }
                 }}
               >
                 {DOCUMENT_TYPES.map((t) => (
                   <ToggleGroupItem key={t} value={t} className="px-3">
+                    <DocumentTypeIcon type={t} data-icon="inline-start" />
                     {DOCUMENT_TYPE_LABEL[t]}
                   </ToggleGroupItem>
                 ))}
@@ -206,7 +261,11 @@ export function UploadDocumentDialog({ trigger }: { trigger?: ReactElement }) {
               <Input
                 id="doc-title"
                 value={title}
-                placeholder={file ? file.name.replace(/\.pdf$/i, "") : "Defaults to the file name"}
+                placeholder={
+                  file
+                    ? file.name.replace(/\.pdf$/i, "")
+                    : "Defaults to the file name"
+                }
                 onChange={(e) => setTitle(e.currentTarget.value)}
               />
             </Field>
@@ -214,8 +273,13 @@ export function UploadDocumentDialog({ trigger }: { trigger?: ReactElement }) {
           </FieldGroup>
           <RequestError error={upload.error} />
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" type="button" />}>Cancel</DialogClose>
-            <SubmitButton pending={upload.isPending} label="Upload and extract" />
+            <DialogClose render={<Button variant="outline" type="button" />}>
+              Cancel
+            </DialogClose>
+            <SubmitButton
+              pending={upload.isPending}
+              label="Upload and extract"
+            />
           </DialogFooter>
         </form>
       </DialogContent>
@@ -261,7 +325,8 @@ export function UploadVersionDialog({
           reset()
           toast.add({
             title: `Version ${doc.currentVersion.version} uploaded`,
-            description: "Reviews whose evidence didn't change will carry over.",
+            description:
+              "Reviews whose evidence didn't change will carry over.",
           })
           void navigate(`/documents/${documentId}`)
         },
@@ -290,8 +355,8 @@ export function UploadVersionDialog({
           <DialogHeader>
             <DialogTitle>Upload version {nextVersion}</DialogTitle>
             <DialogDescription>
-              A revised PDF of {title}. Reviewed values whose quote is unchanged carry over; only
-              changed values come back for review.
+              A revised PDF of {title}. Reviewed values whose quote is unchanged
+              carry over; only changed values come back for review.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
@@ -307,7 +372,9 @@ export function UploadVersionDialog({
           </FieldGroup>
           <RequestError error={upload.error} />
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" type="button" />}>Cancel</DialogClose>
+            <DialogClose render={<Button variant="outline" type="button" />}>
+              Cancel
+            </DialogClose>
             <SubmitButton pending={upload.isPending} label="Upload version" />
           </DialogFooter>
         </form>

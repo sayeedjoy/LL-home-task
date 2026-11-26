@@ -179,8 +179,8 @@ Known limitation (to be documented): if the old quote survives in a historical p
 
 ### UI
 
-- **List page:** a status badge, the version number, and a progress bar with an "N need review" count. It polls every 2 s while any document is `queued` or `extracting`, and stops otherwise.
-- **Detail page:** values that need attention come first: pending, then gaps, then reviewed. Each row shows the field, effective value, quote, state badge and warnings. Approve and correct actions are inline; correcting takes a value and an optional note. Changed values show "was X (approved/corrected …)". The document text is shown with the selected quote highlighted (all matches if ambiguous). Failed documents show `last_error` and a Retry button. The upload-new-version control is disabled while extraction is in progress, and a 409 shows its reason.
+- **List page:** the version number with a status badge only when it needs attention (queued, extracting, failed), and a progress bar with an "N need review" count. It polls every 2 s while any document is `queued` or `extracting`, and stops otherwise.
+- **Detail page:** values that need attention come first: pending, then gaps, then reviewed. Each row shows the field, effective value, quote, state badge and warnings. Approve and correct actions are inline; correcting takes a value and an optional note. Values that differ from the previous version (compared on *extracted* values, like carry-over) get a "Changed" tag and show what the previous version had and how it was reviewed. Rows keep their order while the page is open, so a review never moves the list under the cursor. Keyboard review: `j`/`k` move, `a` approves, `c` corrects, `Esc` cancels; after a review the selection advances to the next pending value. The document text is shown with the selected quote highlighted (all matches if ambiguous). Failed documents show `last_error` and a Retry button. The upload-new-version control is disabled while extraction is in progress, and a 409 shows its reason.
 - **Version switcher:** read-only view of historical versions.
 
 ### Seeding
