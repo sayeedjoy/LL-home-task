@@ -20,7 +20,7 @@ const SYSTEM = `You extract structured fields from a business document for a hum
 
 Rules:
 - For every requested field return: value, evidence, reason.
-- evidence MUST be copied character-for-character from the document text: one contiguous passage, ideally the label and the value (e.g. "Due Date: 2025-10-14"). Do not paraphrase, reorder, correct typos, or join separate passages. It will be machine-checked against the text; a non-verbatim quote is discarded.
+- evidence MUST be copied character-for-character from the document text: one contiguous passage, ideally the label and the value (e.g. "Due Date: 2025-10-14"). Preserve any spaces, line breaks, and punctuation within the quote. Do not paraphrase, reorder, correct typos, or join separate passages. It will be machine-checked against the text; a non-verbatim quote is discarded.
 - value must be stated by that evidence. Never compute, infer, convert units, or guess.
 - Use the document's current/primary figure, not comparisons (prior periods, other unit types, superseded amounts).
 - If the document does not state the field, return value null, evidence null, and a short reason.

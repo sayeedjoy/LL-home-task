@@ -326,23 +326,23 @@ export function ValueRow({
       </div>
 
       <div className="flex flex-col gap-1 pl-4">
-        {gap && !corrected ? (
-          <p className="text-sm">
-            <span className="font-medium text-destructive">No value.</span>{" "}
-            <span className="text-muted-foreground">
-              {value.gapReason ? GAP_REASON_LABEL[value.gapReason] : null}
-              {value.gapDetail ? `: ${value.gapDetail}` : null}
-            </span>
-          </p>
-        ) : (
+        {!gap || corrected ? (
           <p className="text-lg leading-tight font-semibold tracking-tight break-words tabular-nums">
             {displayValue(value.fieldType, value.effectiveValue)}
           </p>
-        )}
+        ) : null}
+        {value.gapReason ? (
+          <p className="text-sm">
+            <span className="font-medium text-destructive">No value extracted.</span>{" "}
+            <span className="text-muted-foreground">
+              {value.gapDetail ?? GAP_REASON_LABEL[value.gapReason]}
+            </span>
+          </p>
+        ) : null}
         {corrected ? (
           <p className="text-xs text-muted-foreground">
             {gap ? (
-              <>Filled in by the reviewer. The model found no value.</>
+              <>Filled in by the reviewer</>
             ) : (
               <>
                 Extracted as{" "}
@@ -371,7 +371,7 @@ export function ValueRow({
             className="mt-1 size-3.5 shrink-0 text-muted-foreground"
           />
           <span>
-            <mark className="evidence-mark" data-active={selected}>
+            <mark className="evidence-mark whitespace-pre-wrap" data-active={selected}>
               {value.evidence}
             </mark>
             {matchCount === 0 ? (

@@ -201,13 +201,27 @@ export async function findValue(db: Executor, valueId: string) {
 export async function addReview(
   db: Executor,
   input: { valueId: string; kind: "approved" | "corrected"; correctedValue?: string; note?: string },
-): Promise<void> {
-  await db.insert(reviews).values({
-    valueId: input.valueId,
-    kind: input.kind,
-    correctedValue: input.kind === "corrected" ? (input.correctedValue ?? null) : null,
-    note: input.note ?? null,
-    origin: "human",
+): Promise<"added" | "not_found" | "historical"> {
+  return db.transaction(async (tx) => {
+    // Serialize reviews with version uploads so carry-over reads a settled history.
+    const [value] = await tx
+      .select({ versionId: extractedValues.documentVersionId, currentVersionId: documents.currentVersionId })
+      .from(extractedValues)
+      .innerJoin(documentVersions, eq(documentVersions.id, extractedValues.documentVersionId))
+      .innerJoin(documents, eq(documents.id, documentVersions.documentId))
+      .where(eq(extractedValues.id, input.valueId))
+      .for("update", { of: documents });
+    if (!value) return "not_found";
+    if (value.versionId !== value.currentVersionId) return "historical";
+
+    await tx.insert(reviews).values({
+      valueId: input.valueId,
+      kind: input.kind,
+      correctedValue: input.kind === "corrected" ? (input.correctedValue ?? null) : null,
+      note: input.note ?? null,
+      origin: "human",
+    });
+    return "added";
   });
 }
 

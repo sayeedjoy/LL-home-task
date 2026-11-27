@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIELD_DEFINITIONS } from "@app/shared";
 import { FixtureProvider } from "./fixture-provider.js";
-import { normalize } from "./normalize.js";
 import { buildPrompt } from "./prompt.js";
 import { parseLlmOutput, toRecords, type LlmOutput } from "./records.js";
 import { fixtureText, type FixtureName } from "./testing/fixtures.js";
@@ -14,7 +13,7 @@ const CASES: [FixtureName, keyof typeof FIELD_DEFINITIONS][] = [
 ];
 
 async function extractFixture(name: FixtureName, type: keyof typeof FIELD_DEFINITIONS, provider = new FixtureProvider()) {
-  const text = normalize(fixtureText(name));
+  const text = fixtureText(name);
   const fields = FIELD_DEFINITIONS[type];
   const prompt = buildPrompt(type, fields, text);
   const { output } = await provider.complete({ model: "fixture", ...prompt });
@@ -40,7 +39,7 @@ describe("toRecords with the canned fixture responses", () => {
 });
 
 describe("toRecords hallucination defenses", () => {
-  const lease = normalize(fixtureText("lease-excerpt-001"));
+  const lease = fixtureText("lease-excerpt-001");
   const fields = FIELD_DEFINITIONS.lease;
   const only = (f: LlmOutput["fields"][number]) => toRecords(fields, { fields: [f] }, lease);
 
@@ -68,17 +67,26 @@ describe("toRecords hallucination defenses", () => {
     const records = only({ field: "landlord_name", value: "Harborview Residential LP", evidence: "Harborview" });
     expect(records.map((r) => r.fieldKey)).not.toContain("landlord_name");
   });
-  it("evidence is stored normalized so it is a substring of the normalized text", () => {
+  it("preserves the exact evidence, including a line break from the PDF", () => {
+    const evidence = "monthly rent of $2,350.00, due on\nthe first";
     const [, rent] = toRecords(
       fields,
-      { fields: [{ field: "monthly_rent", value: "2350", evidence: "monthly rent of $2,350.00, due on\nthe first" }] },
+      { fields: [{ field: "monthly_rent", value: "2350", evidence }] },
       lease,
     );
-    expect(rent!.evidence).toBe("monthly rent of $2,350.00, due on the first");
-    expect(lease).toContain(rent!.evidence);
+    expect(rent).toMatchObject({ evidence, valueNormalized: "2350.00", gapReason: null });
+    expect(lease).toContain(evidence);
+  });
+  it("drops a quote whose punctuation was rewritten by the model", () => {
+    const [tenant] = toRecords(
+      fields,
+      { fields: [{ field: "tenant_name", value: "Dana Okafor", evidence: "Dana Okafor (“Tenant”)" }] },
+      fixtureText("lease-excerpt-001"),
+    );
+    expect(tenant).toMatchObject({ evidence: null, valueNormalized: null, gapReason: "EVIDENCE_NOT_IN_TEXT" });
   });
   it("ambiguous quote is kept with a warning", () => {
-    const v2 = normalize(fixtureText("invoice-001.v2"));
+    const v2 = fixtureText("invoice-001.v2");
     const [, issue] = toRecords(
       FIELD_DEFINITIONS.invoice,
       { fields: [{ field: "issue_date", value: "2025-09-14", evidence: "2025-09-14" }] },

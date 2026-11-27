@@ -10,13 +10,13 @@ pnpm workspace + Turborepo, Node >= 24. Run these from the root:
 
 ```sh
 pnpm install
-docker compose up -d postgres redis     # only for `pnpm dev`; tests start their own containers
 pnpm build                              # required before tests: packages are consumed via dist/
 pnpm test && pnpm lint && pnpm typecheck
-pnpm dev                                # api :3000, worker, web :5173 (Vite proxies /api → :3000)
 pnpm format                             # prettier
 docker compose up --build               # full stack: UI :8080, API :3000; migrates and seeds v1 of the samples
 ```
+
+For `pnpm dev`, follow the host environment, migration and seed steps in [README.md](README.md#develop).
 
 Single package or single test (run `pnpm build` first so the dependency `dist/` folders are current; turbo's `test` task does this through `^build`):
 
@@ -45,10 +45,10 @@ Dependencies point one way: `shared ← extraction ← database ← queue ← ap
 
 - **Postgres is the source of truth. Redis only wakes workers.** An upload writes document + version + PDF + `queued` job in one transaction (transactional outbox) and returns 202. The dispatcher copies `queued` rows into BullMQ. Postgres owns retries (BullMQ `attempts: 1`, at most 3 attempts per job, then `failed`). Manual retry resets the budget and bumps `dispatch_seq`.
 - **Fencing.** A claim issues an `attempt_token` and a lease timed by Postgres `now()`. The heartbeat, the commit and the sweeper are all conditional on the token and the lease. Values, carry-over reviews and `status='succeeded'` commit in **one** transaction. Each claim writes an `extraction_attempts` row with the prompt and the raw response.
-- **Hallucination rule.** `toRecords` (`packages/extraction/src/records.ts`) iterates the *expected fields*, never the model output, and returns exactly one record per field. Evidence must appear verbatim in that version's normalized text. Normalization folds only whitespace, NBSP, curly quotes, ligatures and soft hyphens, never case, digits or punctuation. The value must be derivable from its quote, otherwise the field becomes a gap. A DB CHECK also enforces evidence-or-gap.
+- **Hallucination rule.** `toRecords` (`packages/extraction/src/records.ts`) returns exactly one record per expected field. Evidence must appear verbatim in that version's raw parsed text. The value must be derivable from its quote, otherwise the field becomes a gap. A DB CHECK also enforces evidence-or-gap.
 - **Corrections are annotations.** `extracted_values` is never mutated, and `reviews` is append-only (the latest one wins). Carry-over compares *extracted* values, never human edits.
-- **Carry-over rule** (`packages/extraction/src/carry-over.ts`): a review carries over when it is the same field, the old quote still appears in the new normalized text and the extracted values are equal (or both are gaps with the same reason). On the invoice v1 → v2 fixtures, exactly `due_date` and `total_amount` must end up pending.
-- **Versions are immutable**, and each one stores its own raw and normalized text. Uploading a new version while the current one is queued or extracting returns a structured 409 (document row lock).
+- **Carry-over rule.** For the same field, the extracted values agree, the old quote survives, and either quote contains the other after formatting normalization. Gaps require review on each version. The revised invoice fixtures must leave exactly `due_date` and `total_amount` pending. See `packages/extraction/src/carry-over.ts`.
+- **Versions are immutable**, and each one stores its own raw and normalized text. The API locks the document row for new versions and review writes. Uploads return 409 while the current version is queued or extracting. Review writes return 409 for historical versions.
 - With no API key, the `fixture` provider returns canned responses, matched by a marker string in the document text (`fixture-provider.ts`). `FIXTURE_DELAY_MS` simulates latency for the kill/FLUSHALL drills in the README.
 
 ## Conventions

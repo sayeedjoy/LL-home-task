@@ -2,7 +2,6 @@ import { z } from "zod";
 import type { FieldDefinition, FieldType, GapReason, ValueWarning } from "@app/shared";
 import { checkEvidence } from "./evidence.js";
 import { deriveValue } from "./derive.js";
-import { normalize } from "./normalize.js";
 
 export const llmOutputSchema = z.object({
   fields: z.array(
@@ -22,7 +21,7 @@ export interface ExtractedRecord {
   fieldType: FieldType;
   valueRaw: string | null;
   valueNormalized: string | null;
-  /** Normalized evidence: a substring of the version's normalized text (non-gaps only). */
+  /** Verbatim evidence from the version's raw parsed text (non-gaps only). */
   evidence: string | null;
   gapReason: GapReason | null;
   gapDetail: string | null;
@@ -54,7 +53,7 @@ const GAP_DETAIL: Record<GapReason, string> = {
 export function toRecords(
   fields: readonly FieldDefinition[],
   output: LlmOutput,
-  normalizedText: string,
+  parsedText: string,
 ): ExtractedRecord[] {
   return fields.map((def) => {
     const item = output.fields.find((f) => f.field === def.field);
@@ -73,9 +72,9 @@ export function toRecords(
     if (item.value === null || (typeof item.value === "string" && item.value.trim() === "")) {
       return gap("NOT_FOUND", item.reason);
     }
-    const evidence = checkEvidence(normalizedText, item.evidence);
+    const evidence = checkEvidence(parsedText, item.evidence);
     if (!evidence.ok) return gap(evidence.reason);
-    const derived = deriveValue(def.type, item.value, item.evidence ?? "");
+    const derived = deriveValue(def.type, item.value, evidence.quote);
     if (!derived.ok) return gap(derived.reason);
 
     return {
@@ -83,7 +82,7 @@ export function toRecords(
       fieldType: def.type,
       valueRaw: String(item.value),
       valueNormalized: derived.normalized,
-      evidence: normalize(item.evidence ?? ""),
+      evidence: evidence.quote,
       gapReason: null,
       gapDetail: null,
       warnings: evidence.matches > 1 ? ["AMBIGUOUS_EVIDENCE"] : [],

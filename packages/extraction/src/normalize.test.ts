@@ -3,8 +3,8 @@ import { normalize } from "./normalize.js";
 import { checkEvidence } from "./evidence.js";
 import { fixtureText } from "./testing/fixtures.js";
 
-const lease = normalize(fixtureText("lease-excerpt-001"));
-const invoiceV2 = normalize(fixtureText("invoice-001.v2"));
+const lease = fixtureText("lease-excerpt-001");
+const invoiceV2 = fixtureText("invoice-001.v2");
 
 describe("normalize", () => {
   it("collapses newlines, tabs, NBSP and runs of spaces", () => {
@@ -22,14 +22,14 @@ describe("normalize", () => {
 
 describe("checkEvidence against real parser output", () => {
   it("matches the rent quote the parser splits across a line break", () => {
-    expect(fixtureText("lease-excerpt-001")).toContain("due on\nthe first");
-    expect(checkEvidence(lease, "monthly rent of $2,350.00, due on the first day")).toEqual({
-      ok: true,
-      matches: 1,
+    const quote = "monthly rent of $2,350.00, due on\nthe first day";
+    expect(checkEvidence(lease, quote)).toEqual({ ok: true, matches: 1, quote });
+    expect(checkEvidence(lease, quote.replace("\n", " "))).toEqual({
+      ok: false, reason: "EVIDENCE_NOT_IN_TEXT",
     });
   });
-  it("matches a quote the LLM rewrote with curly quotes", () => {
-    expect(checkEvidence(lease, "Dana Okafor (“Tenant”)").ok).toBe(true);
+  it("rejects a quote the LLM rewrote with curly quotes", () => {
+    expect(checkEvidence(lease, "Dana Okafor (“Tenant”)").ok).toBe(false);
   });
   it("does not fuzzy-match numbers", () => {
     expect(checkEvidence(lease, "monthly rent of $2350")).toEqual({
@@ -46,7 +46,7 @@ describe("checkEvidence against real parser output", () => {
     expect(checkEvidence(lease, null)).toEqual({ ok: false, reason: "EMPTY_EVIDENCE" });
   });
   it("counts ambiguous matches: the v2 issue date appears twice", () => {
-    expect(checkEvidence(invoiceV2, "2025-09-14")).toEqual({ ok: true, matches: 2 });
-    expect(checkEvidence(invoiceV2, "Issue Date: 2025-09-14")).toEqual({ ok: true, matches: 1 });
+    expect(checkEvidence(invoiceV2, "2025-09-14")).toMatchObject({ ok: true, matches: 2 });
+    expect(checkEvidence(invoiceV2, "Issue Date: 2025-09-14")).toMatchObject({ ok: true, matches: 1 });
   });
 });

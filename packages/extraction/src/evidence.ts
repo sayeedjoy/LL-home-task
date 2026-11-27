@@ -1,15 +1,14 @@
-import { normalize } from "./normalize.js";
-
 export type EvidenceCheck =
-  | { ok: true; matches: number }
+  | { ok: true; matches: number; quote: string }
   | { ok: false; reason: "EMPTY_EVIDENCE" | "EVIDENCE_NOT_IN_TEXT" };
 
-/** Does the quoted evidence appear verbatim (after formatting normalization) in this version's text? */
-export function checkEvidence(normalizedText: string, evidence: string | null | undefined): EvidenceCheck {
-  const quote = normalize(evidence ?? "");
-  if (quote.length === 0) return { ok: false, reason: "EMPTY_EVIDENCE" };
-  const matches = countOccurrences(normalizedText, quote);
-  return matches > 0 ? { ok: true, matches } : { ok: false, reason: "EVIDENCE_NOT_IN_TEXT" };
+/** Does the exact quote appear in this version's raw parser output? */
+export function checkEvidence(parsedText: string, evidence: string | null | undefined): EvidenceCheck {
+  if (!evidence?.trim()) return { ok: false, reason: "EMPTY_EVIDENCE" };
+  const matches = countOccurrences(parsedText, evidence);
+  return matches > 0
+    ? { ok: true, matches, quote: evidence }
+    : { ok: false, reason: "EVIDENCE_NOT_IN_TEXT" };
 }
 
 export function countOccurrences(haystack: string, needle: string): number {

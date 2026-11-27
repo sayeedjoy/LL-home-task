@@ -1,8 +1,7 @@
 /**
- * Formatting-only normalization, applied identically to document text and quoted evidence.
- * It folds what a PDF parser or an LLM changes without changing meaning: whitespace (incl. line
- * breaks, tabs, NBSP), typographic quotes, invisible soft hyphens and explicit ligatures.
- * It deliberately leaves case, digits, punctuation, currency symbols and hyphens untouched:
+ * Formatting normalization for value derivation and cross-version comparison. Evidence is
+ * validated against the raw text before any normalization. This folds whitespace, typographic
+ * quotes, invisible soft hyphens and explicit ligatures. Case, digits, currency symbols and hyphens stay intact:
  * "$2350" must not match "$2,350.00".
  */
 const LIGATURES: Record<string, string> = {

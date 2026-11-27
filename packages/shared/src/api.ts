@@ -102,9 +102,9 @@ export interface ValueDto {
 export interface DocumentDetail extends DocumentSummary {
   /** The version being viewed (current unless a specific version was requested). */
   version: VersionSummary & {
-    /** This version's normalized text; evidence strings are substrings of it. */
+    /** This version's normalized text, used for comparing evidence across versions. */
     text: string | null;
-    /** Raw parser output (line breaks kept) for display; highlight evidence whitespace-insensitively. */
+    /** This version's raw parser output for display and verbatim evidence lookup. */
     rawText: string | null;
     values: ValueDto[];
   };

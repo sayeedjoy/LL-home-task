@@ -36,7 +36,25 @@
         "^build"
       ],
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "REDIS_URL",
+        "PORT",
+        "API_URL",
+        "LLM_PROVIDER",
+        "LLM_MODEL",
+        "ANTHROPIC_API_KEY",
+        "OPENROUTER_API_KEY",
+        "FIXTURE_DELAY_MS",
+        "MODELS_DEV_DISABLED",
+        "WORKER_ID",
+        "LEASE_MS",
+        "HEARTBEAT_MS",
+        "DISPATCH_INTERVAL_MS",
+        "SWEEP_INTERVAL_MS",
+        "WORKER_CONCURRENCY"
+      ]
     }
   }
 }

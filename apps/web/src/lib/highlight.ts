@@ -1,11 +1,8 @@
 /**
  * Finds evidence quotes inside the raw parser text so they can be highlighted.
  *
- * Evidence is stored normalized (see packages/extraction/src/normalize.ts), while
- * the raw text keeps line breaks for display. We normalize the raw text one
- * character at a time, remembering which raw index produced each normalized
- * character, then map every match back to a raw [start, end) range.
- * The folding rules must stay in step with the server's `normalize`.
+ * New quotes are verbatim. For older normalized quotes, fold the raw text
+ * with the server's normalization rules and map matches back to raw offsets.
  */
 
 const INVISIBLE = /\u00AD|\u200B|\u200C|\u200D|\uFEFF/
@@ -68,23 +65,26 @@ export interface Range {
   end: number
 }
 
-/** Every raw-text range whose normalized form equals the normalized quote. */
-export function findEvidence(raw: string, quote: string): Range[] {
-  const needle = normalizeQuote(quote)
+function findRanges(text: string, needle: string): Range[] {
   if (!needle) return []
-  const { text, rawIndex } = fold(raw)
   const ranges: Range[] = []
-  let from = 0
-  while (from <= text.length - needle.length) {
-    const at = text.indexOf(needle, from)
-    if (at < 0) break
-    ranges.push({
-      start: rawIndex[at]!,
-      end: rawIndex[at + needle.length - 1]! + 1,
-    })
-    from = at + 1
+  for (let start = text.indexOf(needle); start !== -1; start = text.indexOf(needle, start + 1)) {
+    ranges.push({ start, end: start + needle.length })
   }
   return ranges
+}
+
+/** Locate the exact quote, with a normalization fallback for older versions. */
+export function findEvidence(raw: string, quote: string): Range[] {
+  if (!quote.trim()) return []
+  const exact = findRanges(raw, quote)
+  if (exact.length > 0) return exact
+
+  const { text, rawIndex } = fold(raw)
+  return findRanges(text, normalizeQuote(quote)).map(({ start, end }) => ({
+    start: rawIndex[start]!,
+    end: rawIndex[end - 1]! + 1,
+  }))
 }
 
 export interface Segment {

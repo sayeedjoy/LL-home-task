@@ -70,12 +70,16 @@ export class ModelCatalogService {
     }
   }
 
-  async get(): Promise<ModelCatalog> {
+  private refreshIfStale(): Promise<void> | null {
     if (!this.cache || Date.now() - this.cache.at > TTL_MS) {
       this.inflight ??= this.refresh().finally(() => (this.inflight = null));
-      await this.inflight;
+      return this.inflight;
     }
-    const { data, source } = this.cache!;
+    return null;
+  }
+
+  private currentCatalog(): ModelCatalog {
+    const { data, source } = this.cache ?? { data: loadSnapshot(), source: "snapshot" as const };
     const env = this.options.env;
     const providers: CatalogProvider[] = [
       ...data.providers.map((p) => ({
@@ -90,13 +94,19 @@ export class ModelCatalogService {
     return { providers, models: [...data.models, FIXTURE_MODEL], defaults: this.options.defaults, source };
   }
 
+  async get(): Promise<ModelCatalog> {
+    await this.refreshIfStale();
+    return this.currentCatalog();
+  }
+
   validator(): ModelValidator {
     return async (choice) => {
       const { defaults } = this.options;
       const provider = choice.provider ?? defaults.provider;
       const model = choice.model ?? (provider === defaults.provider ? defaults.model : undefined);
       if (!model) return { ok: false, message: `a model is required for provider "${provider}"` };
-      const catalog = await this.get();
+      const catalog = this.currentCatalog();
+      void this.refreshIfStale();
       const p = catalog.providers.find((x) => x.id === provider);
       if (!p) return { ok: false, message: `unknown provider "${provider}"` };
       if (!p.configured) return { ok: false, message: `provider "${provider}" is not configured: set ${p.keyEnv}` };

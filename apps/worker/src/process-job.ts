@@ -101,7 +101,7 @@ async function run(deps: ProcessDeps, job: ClaimedJob, signal: AbortSignal): Pro
   await saveVersionText(deps.db, job.versionId, { parsed: parsedText, normalized: normalizedText });
 
   const fields = FIELD_DEFINITIONS[job.documentType];
-  const prompt = buildPrompt(job.documentType, fields, normalizedText);
+  const prompt = buildPrompt(job.documentType, fields, parsedText);
   await recordAttemptIo(deps.db, job.token, {
     prompt: { provider: job.llmProvider, model: job.llmModel, system: prompt.system, user: prompt.user, schema: prompt.schema },
   });
@@ -120,7 +120,7 @@ async function run(deps: ProcessDeps, job: ClaimedJob, signal: AbortSignal): Pro
   const parsed = parseLlmOutput(response.output);
   if (!parsed.ok) return fail(parsed.error, true);
 
-  const records = toRecords(fields, parsed.output, normalizedText);
+  const records = toRecords(fields, parsed.output, parsedText);
   const committed = await commitExtraction(deps.db, {
     jobId: job.jobId,
     token: job.token,

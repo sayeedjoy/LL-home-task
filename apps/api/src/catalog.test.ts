@@ -86,4 +86,29 @@ describe("ModelCatalogService", () => {
     expect(await validate({ provider: "fixture", model: "fixture" })).toMatchObject({ ok: true });
     expect(await validate({ provider: "acme", model: "x" })).toMatchObject({ ok: false });
   });
+
+  it("validates uploads from the snapshot while a live catalog request is pending", async () => {
+    const response = Promise.withResolvers<Response>();
+    const svc = new ModelCatalogService({
+      env: { ANTHROPIC_API_KEY: "k", OPENROUTER_API_KEY: "k" },
+      defaults,
+      fetch: () => response.promise,
+    });
+    const live = svc.get();
+    const validate = svc.validator();
+    try {
+      const choices = await Promise.race([
+        Promise.all([validate({}), validate({ provider: "openrouter", model: "anthropic/claude-sonnet-5.5" })]),
+        new Promise((resolve) => setImmediate(() => resolve("waiting for the catalog"))),
+      ]);
+      expect(choices).toEqual([
+        { ok: true, ...defaults },
+        { ok: true, provider: "openrouter", model: "anthropic/claude-sonnet-5.5" },
+      ]);
+    } finally {
+      response.resolve(new Response(JSON.stringify(raw)));
+      await live;
+    }
+    expect(await validate({ provider: "openrouter", model: "openai/gpt-x" })).toMatchObject({ ok: true });
+  });
 });

@@ -7,25 +7,25 @@ The design decisions are in [SPEC.md](SPEC.md) and the build plan is in [tasks/]
 ## Run it
 
 ```sh
-cp .env.example .env      # optional: add ANTHROPIC_API_KEY and/or OPENROUTER_API_KEY
 docker compose up --build
 ```
 
 - UI: <http://localhost:8080> · API: <http://localhost:3000>
 - Compose starts Postgres and Redis, runs the migrations, and **seeds version 1** of the three sample documents. The API, the worker and the web app then come up.
-- **No key? It still works.** Without a key, extraction uses the deterministic `fixture` provider, which has canned responses for the sample PDFs. With `ANTHROPIC_API_KEY` set, the default is `anthropic/claude-sonnet-5-5`. Every upload and retry also lets you pick any Anthropic or OpenRouter model from a dropdown, populated from [models.dev](https://models.dev).
+- **For real LLM extraction**, copy `.env.example` to `.env` before starting Compose and set `ANTHROPIC_API_KEY`. The default is `anthropic/claude-sonnet-5-5`. To use OpenRouter as the default, set `OPENROUTER_API_KEY` and `LLM_PROVIDER=openrouter`. Uploads and retries also let you pick another configured model.
+- **For the offline demo**, start Compose with no key or set `LLM_PROVIDER=fixture`. This mode uses canned responses for the supplied PDFs. Use a configured LLM for other PDFs.
 
 ### What to click first
 
-1. Open **Invoice — Meridian Office Supplies**. Each value sits beside its quote, and clicking a value highlights that quote in the document text. Approve four values and **Correct** one.
-2. Click **Upload new version** and choose `docs/take-home-assignment/fixtures/documents/invoice-001.v2.pdf`. The page polls while it extracts. Afterwards **2 of 5 values need review** (due date, total), each showing its v1 value and review. The other three are *carried over*, including your correction. Use the version switcher to view v1 read-only.
+1. Open **Invoice — Meridian Office Supplies**. Each value sits beside its quote, and clicking a value highlights that quote in the document text. Correct the vendor name to `Meridian Office Supplies, LLC` and approve the other four fields.
+2. Click **New version** and choose `docs/take-home-assignment/fixtures/documents/invoice-001.v2.pdf`. The page polls while it extracts. In fixture mode, **2 of 5 values need review** (due date and total), each with its v1 value and review. The other three carry over, including the vendor correction. Use the version switcher to view v1 read-only.
 3. Open the **market report**. `median_household_income` is a **gap**: the report never states it, so there is no value. You can confirm it as absent or fill it in.
 
 ### Break it on purpose
 
 ```sh
 FIXTURE_DELAY_MS=30000 docker compose up -d worker     # make "the LLM" slow
-# upload a version in the UI, then while it shows "Extracting":
+# upload a version using the fixture model, then while it shows "Extracting":
 docker compose kill worker
 docker compose exec redis redis-cli FLUSHALL
 FIXTURE_DELAY_MS=0 docker compose up -d worker
@@ -36,14 +36,22 @@ Uploading a new version while one is still extracting returns **409** with the r
 
 ### Develop
 
+Start Postgres and Redis in Compose and run the application processes on the host. Use Node 24 or later and the pnpm version pinned in `package.json`.
+
 ```sh
 pnpm install
-docker compose up -d postgres redis
-pnpm build && pnpm test && pnpm lint   # all via turbo; integration tests start their own containers
-pnpm dev                               # api :3000, worker, web :5173 (proxies /api)
+docker compose up -d --wait postgres redis
+export DATABASE_URL=postgres://app:app@127.0.0.1:5432/app
+export REDIS_URL=redis://127.0.0.1:6379
+pnpm build
+pnpm --filter @app/database migrate
+pnpm --filter @app/database seed
+pnpm dev
 ```
 
-Integration tests use Testcontainers, so each test file gets its own Postgres and Redis and you only need Docker running.
+The web app runs at <http://localhost:5173> and proxies requests to the API at <http://localhost:3000>. In PowerShell, set the URLs with `$env:DATABASE_URL = '…'` and `$env:REDIS_URL = '…'`. Export any LLM settings in the same shell before seeding and starting the apps. Compose's `.env` applies to Compose services.
+
+Run `pnpm test`, `pnpm lint`, and `pnpm typecheck` from the repo root. Integration tests use Testcontainers and start their own Postgres and Redis instances.
 
 ## Monorepo layout
 
@@ -73,13 +81,13 @@ documents ─1:N─ document_versions ─1:1─ extraction_jobs ─1:N─ extrac
 - **Versions are immutable and never deleted.** Each version stores its PDF bytes, the raw parsed text and the normalized text. Validation and the UI for version N always use version N's own text, even after N+1 exists.
 - **One job row per version.** It is both the outbox entry and the durable job state: status, attempt budget, `dispatch_seq`, lease and fencing token. `extraction_attempts` has one row per claim, holding the prompt, the raw LLM response, the outcome and the error, so every attempt can be debugged, failed ones included.
 - **`extracted_values` is unique on `(document_version_id, field_key)`**, so running the same extraction twice cannot duplicate values. A CHECK constraint enforces the hallucination rule in the database itself: a value must have evidence, and a gap cannot hold a value.
-- **A correction is an annotation, not a replacement.** The extracted value is never modified. Reviews are appended, and the latest review per value defines its state (`pending`, `approved`, `corrected` or `carried_over`). The API and UI show the effective value plus the extracted one.
+- **Corrections are annotations.** The extracted value stays available beside the corrected value. The latest review defines the state (`pending`, `approved`, `corrected` or `carried_over`). The API accepts new reviews only on the current version. It locks the same document row as version uploads so prior reviews are settled before carry-over.
 
 ## How extraction is coordinated
 
 **Postgres decides what work exists. Redis only wakes workers up.**
 
-1. **Upload.** One transaction writes the document, the version (with the PDF) and a `queued` job row, then the API returns **202**. The API never talks to Redis or the LLM, so uploads are instant and can't be lost between two systems (transactional outbox).
+1. **Upload.** The API validates the model against its local cache or bundled snapshot. A remote refresh runs in the background. One transaction writes the document, the version with the PDF and a `queued` job row, then the API returns **202**. The worker handles Redis dispatch and LLM extraction.
 2. **Dispatch.** Every 2 s, and at startup, the worker copies `queued` rows into BullMQ with `jobId = <job>-<dispatch_seq>`. A duplicate add is a no-op. After a `FLUSHALL` the dispatcher simply rebuilds the queue.
 3. **Claim.** A single `UPDATE … WHERE status='queued' AND dispatch_seq=$n` moves the job to `running`, issues a fresh `attempt_token`, and sets a 30 s lease timed by Postgres's clock. Redelivered or stale messages match zero rows and do nothing.
 4. **Heartbeat.** Every 5 s the worker extends the lease, but only if it still holds the token. If it has lost the token, it aborts the in-flight LLM call.
@@ -99,7 +107,7 @@ These are covered by real integration tests in [apps/worker/src/lifecycle.test.t
 For every **expected** field (iterating the schema, not the model's output), [toRecords](packages/extraction/src/records.ts):
 
 1. **Missing, null or empty value** → gap with the model's reason.
-2. **Evidence must appear verbatim in this version's text.** Both sides are normalized for formatting only: whitespace and line breaks, NBSP, curly vs straight quotes, ligatures, soft hyphens. Case, digits, punctuation and currency are never touched, so `$2350` does not match `$2,350.00`. Otherwise the field is a gap (`EVIDENCE_NOT_IN_TEXT`).
+2. **Evidence must appear verbatim in this version's raw parsed text.** The worker sends the raw text to the model, checks the returned quote character for character and stores the exact quote. A changed line break, punctuation mark or digit produces an `EVIDENCE_NOT_IN_TEXT` gap when the returned quote is absent.
 3. **The value must be derivable from the quote.** A `lease_start` of 2025-03-01 quoted from "ending on February 28, 2027" becomes a gap (`VALUE_EVIDENCE_MISMATCH`). Spelled-out numbers like "twenty-four (24)" and long-form dates are understood.
 4. A quote that matches more than once is kept, with an `AMBIGUOUS_EVIDENCE` warning, and the UI highlights every occurrence.
 
@@ -110,22 +118,23 @@ For every **expected** field (iterating the schema, not the model's output), [to
 | Decision | Choice | Why |
 |---|---|---|
 | Correction model | Annotation beside the value | The model's output stays auditable, and carry-over compares extracted values, never human edits |
-| What "unchanged" means | Carry a review if **the old quote still appears verbatim in the new text and the newly extracted value equals the old extracted value**. Both versions being gaps with the same reason also carries. | Checking the *old* quote against the *new* text doesn't depend on where the model starts and ends its new quote, and survives the whole text shifting around. On the fixtures it yields exactly `due_date` and `total_amount`. **Limit:** if an old quote survives in a historical passage while the field's meaning changed but its value didn't, the review carries over wrongly. |
+| What "unchanged" means | The extracted values agree, the old quote survives in the new text, and one quote contains the other after formatting normalization. Gaps stay pending in the new version. | Containment tolerates added or removed context and shifted text. Checking both quotes keeps a surviving historical passage from carrying a review for a distinct new quote. Repeated identical quotes remain ambiguous. |
 | Evidence unchanged but the new value differs | Pending, with a "same quote, different value" warning | Surfaces model disagreement rather than silently trusting either side |
 | New version while the previous one is extracting | **Reject with 409**, row-locked, with the reason in the UI | Inheritance always has a settled predecessor and there are no superseded half-runs. If a version fails, the next one inherits from the last *successful* one. |
 | Store parsed text or re-parse | Store raw and normalized text per version | Evidence for version N is checked against N's text forever, with no parser drift |
 | Polling vs streaming | Poll every 2 s **only while** something is queued or extracting | Status changes a few times per document, so SSE would add connection state for nothing |
 | Structured output | Anthropic `output_config.format` (JSON Schema); OpenRouter strict `json_schema` with `require_parameters` | Schema-valid JSON without forced tool calls, which current Claude models reject |
-| Gaps | Reviewable: "confirm absent" or "fill in" | Every value, gaps included, can reach a reviewed state |
+| Gaps | Confirm absent or fill in a value. Keep the original gap reason visible. | Reviewers can complete the version while preserving why the extraction left the field blank. |
 
 ## Tests
 
-Run with `pnpm test` (91 tests, about 30 s, Docker required). They focus on what is most likely to break:
+Run with `pnpm test` and Docker running. The tests cover:
 
 - the job lifecycle under crashes, Redis flushes, stale workers, duplicates and retries;
 - the revised-invoice carry-over end to end (exactly 2 values pending, the correction carried, v1 intact);
 - validation against the **actual parser output** of the fixture PDFs, including a parser-drift guard;
-- the API contracts: 202, 409 under concurrent uploads, review validation, model catalog fallback.
+- 202 uploads, local model validation during catalog refresh, and 409 responses for concurrent version uploads and historical review writes;
+- visible gap reasons after a reviewer fills in a value.
 
 ## Cut for time, and next steps
 
@@ -133,7 +142,7 @@ Run with `pnpm test` (91 tests, about 30 s, Docker required). They focus on what
 - **No auth or reviewer identity.** Reviews are anonymous. Next: an auth provider and `reviewed_by`.
 - **No OCR and no multi-page chunking.** Scanned PDFs fail visibly as "no extractable text".
 - **The LLM call can't be cancelled from the UI.**
-- **Highlighting runs on the client** with a whitespace-tolerant regex over the raw text, not on stored offsets.
+- **Highlighting runs on the client** against the stored raw text. Older normalized quotes use a formatting-tolerant fallback.
 - **Deployment and IaC** are not done yet.
 
 ## At 10,000 documents

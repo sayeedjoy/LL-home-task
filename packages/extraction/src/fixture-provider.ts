@@ -14,7 +14,7 @@ export const FIXTURE_RESPONSES: { marker: string; output: LlmOutput }[] = [
         { field: "invoice_number", value: "INV-2025-0847", evidence: "INV-2025-0847", reason: null },
         { field: "issue_date", value: "2025-09-14", evidence: "Issue Date: 2025-09-14", reason: null },
         { field: "due_date", value: "2025-11-13", evidence: "Due Date: 2025-11-13", reason: null },
-        { field: "vendor_name", value: "Meridian Office Supplies LLC", evidence: "MERIDIAN OFFICE SUPPLIES LLC 482 Commerce Way", reason: null },
+        { field: "vendor_name", value: "Meridian Office Supplies LLC", evidence: "MERIDIAN OFFICE SUPPLIES LLC\n482 Commerce Way", reason: null },
         { field: "total_amount", value: "6126.45", evidence: "Total Due: $6,126.45", reason: null },
       ],
     },
@@ -35,11 +35,11 @@ export const FIXTURE_RESPONSES: { marker: string; output: LlmOutput }[] = [
     marker: "RESIDENTIAL LEASE AGREEMENT",
     output: {
       fields: [
-        { field: "tenant_name", value: "Dana Okafor", evidence: "Dana Okafor (“Tenant”)", reason: null },
-        { field: "monthly_rent", value: "2350.00", evidence: "monthly rent of $2,350.00, due on the first day", reason: null },
+        { field: "tenant_name", value: "Dana Okafor", evidence: 'Dana Okafor ("Tenant")', reason: null },
+        { field: "monthly_rent", value: "2350.00", evidence: "monthly rent of $2,350.00, due on\nthe first day", reason: null },
         { field: "security_deposit", value: "3525.00", evidence: "the sum of $3,525.00 as a security deposit", reason: null },
         { field: "lease_start", value: "2025-03-01", evidence: "commencing on March 1, 2025", reason: null },
-        { field: "term_months", value: "24", evidence: "twenty-four (24) months", reason: null },
+        { field: "term_months", value: "24", evidence: "twenty-four (24)\nmonths", reason: null },
       ],
     },
   },

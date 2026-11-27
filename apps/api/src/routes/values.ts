@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { addReview, findValue, getValueDto } from "@app/database";
+import { addReview, getValueDto } from "@app/database";
 import { reviewRequestSchema } from "@app/shared";
 import { apiError, type AppDeps } from "../app.js";
 
@@ -13,15 +13,18 @@ export async function valueRoutes(app: FastifyInstance, deps: AppDeps): Promise<
     if (!parsed.success) {
       return reply.status(400).send(apiError("BAD_REQUEST", parsed.error.issues.map((i) => i.message).join("; ")));
     }
-    const value = await findValue(deps.db, request.params.id);
-    if (!value) return reply.status(404).send(apiError("NOT_FOUND", "value not found"));
     const body = parsed.data;
-    await addReview(deps.db, {
-      valueId: value.id,
+    const valueId = request.params.id;
+    const result = await addReview(deps.db, {
+      valueId,
       kind: body.action === "approve" ? "approved" : "corrected",
       ...(body.action === "correct" ? { correctedValue: body.value } : {}),
       ...(body.note ? { note: body.note } : {}),
     });
-    return getValueDto(deps.db, value.id);
+    if (result === "not_found") return reply.status(404).send(apiError("NOT_FOUND", "value not found"));
+    if (result === "historical") {
+      return reply.status(409).send(apiError("VERSION_READ_ONLY", "only the current version can be reviewed"));
+    }
+    return getValueDto(deps.db, valueId);
   });
 }

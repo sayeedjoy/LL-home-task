@@ -1,0 +1,2 @@
+# Keep the captured PDF parser output verbatim on Windows checkouts.
+packages/extraction/test/fixtures/text/*.txt text eol=lf

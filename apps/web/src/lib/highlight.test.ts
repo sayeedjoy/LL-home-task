@@ -10,10 +10,16 @@ describe("findEvidence", () => {
     expect(raw.slice(range!.start, range!.end)).toBe("rent shall be\n  $2,350.00")
   })
 
-  it("folds curly quotes and ligatures like the server", () => {
+  it("finds legacy evidence saved with folded quotes and ligatures", () => {
     const raw = "The \u201C\uFB01nal\u201D notice"
     const [range] = findEvidence(raw, '"final" notice')
     expect(raw.slice(range!.start, range!.end)).toBe("\u201C\uFB01nal\u201D notice")
+  })
+
+  it("highlights only exact occurrences when the stored quote is verbatim", () => {
+    const raw = 'The “Tenant” signed. The "Tenant" signed.'
+    const ranges = findEvidence(raw, '"Tenant"')
+    expect(ranges.map(({ start, end }) => raw.slice(start, end))).toEqual(['"Tenant"'])
   })
 
   it("does not fold digits or punctuation", () => {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { claimJob, commitExtraction, createDocument, listQueuedJobs, saveVersionText } from "@app/database";
+import { claimJob, commitExtraction, createDocument, createVersion, listQueuedJobs, saveVersionText } from "@app/database";
 import { startTestInfra, type TestInfra } from "@app/database/testing";
 import { FIXTURE_RESPONSES, normalize, toRecords } from "@app/extraction";
 import { fixturePdf, fixtureText } from "@app/extraction/testing";
@@ -34,8 +34,9 @@ async function seedExtractedReport() {
   });
   const [queued] = await listQueuedJobs(infra.db);
   const job = (await claimJob(infra.db, { ...queued!, workerId: "t", leaseMs: 10_000 }))!;
-  const text = normalize(fixtureText("market-report-excerpt-001"));
-  await saveVersionText(infra.db, job.versionId, { parsed: fixtureText("market-report-excerpt-001"), normalized: text });
+  const text = fixtureText("market-report-excerpt-001");
+  const normalizedText = normalize(text);
+  await saveVersionText(infra.db, job.versionId, { parsed: text, normalized: normalizedText });
   const output = FIXTURE_RESPONSES.find((r) => r.marker === "EASTPORT RENTAL MARKET REPORT")!.output;
   await commitExtraction(infra.db, {
     jobId: job.jobId,
@@ -43,7 +44,7 @@ async function seedExtractedReport() {
     attemptId: job.attemptId,
     versionId: job.versionId,
     documentId: job.documentId,
-    normalizedText: text,
+    normalizedText,
     records: toRecords(FIELD_DEFINITIONS.market_report, output, text),
   });
 }
@@ -64,7 +65,7 @@ describe("read endpoints", () => {
       evidence: "The overall vacancy rate declined to 4.2%",
       state: "pending",
     });
-    expect(d.version.text).toContain(field(d, "vacancy_rate").evidence);
+    expect(d.version.rawText).toContain(field(d, "vacancy_rate").evidence);
     expect(field(d, "median_household_income")).toMatchObject({
       valueNormalized: null,
       gapReason: "NOT_FOUND",
@@ -127,5 +128,22 @@ describe("POST /values/:id/review", () => {
     expect((await review(id, { action: "correct", value: "   " })).statusCode).toBe(400);
     expect((await review(id, { action: "delete" })).statusCode).toBe(400);
     expect((await review("00000000-0000-0000-0000-000000000000", { action: "approve" })).statusCode).toBe(404);
+  });
+
+  it("rejects reviews on an older version as soon as a new version is queued", async () => {
+    await seedExtractedReport();
+    const id = field(await getDetail(), "vacancy_rate").id;
+    expect((await review(id, { action: "approve" })).statusCode).toBe(200);
+    expect(await createVersion(infra.db, "doc-report-001", {
+      pdf: fixturePdf("market-report-excerpt-001"),
+      llmProvider: "fixture",
+      llmModel: "fixture",
+    })).toMatchObject({ ok: true });
+
+    const response = await review(id, { action: "correct", value: "5.0" });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: "VERSION_READ_ONLY" });
+    const history = (await app.inject({ url: "/documents/doc-report-001/versions/1" })).json<DocumentDetail>();
+    expect(field(history, "vacancy_rate")).toMatchObject({ state: "approved", effectiveValue: "4.2" });
   });
 });

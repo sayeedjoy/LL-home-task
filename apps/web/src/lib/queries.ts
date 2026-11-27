@@ -6,7 +6,7 @@ import type {
   ReviewRequest,
 } from "@app/shared"
 
-import { api } from "@/lib/api"
+import { ApiRequestError, api } from "@/lib/api"
 
 /** Poll every 2 s while extraction is in flight, and stop once it is terminal. */
 const POLL_MS = 2000
@@ -87,5 +87,9 @@ export function useReview() {
     mutationFn: (input: { valueId: string; body: ReviewRequest }) =>
       api.review(input.valueId, input.body),
     onSuccess: invalidate,
+    onError: (error) => {
+      if (error instanceof ApiRequestError && error.code === "VERSION_READ_ONLY")
+        return invalidate()
+    },
   })
 }

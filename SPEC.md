@@ -101,7 +101,7 @@ Each value has one derived state: `pending` (no review), `approved`, `corrected`
 
 ### Upload (`POST /documents`, `POST /documents/:id/versions`)
 
-1. Validate the multipart request: `type` must be a known type (on create), the file must be ≤10 MB, and the bytes must start with `%PDF-`. `provider` and `model` are optional and default to the env values. If given, they must appear in the model catalog, and the provider must have a configured key. Otherwise respond 400 `MODEL_UNAVAILABLE`.
+1. Validate the multipart request. `type` must be a known type on create, the file must be ≤10 MB, and the bytes must start with `%PDF-`. The optional `provider` and `model` default to the environment values. Validate against the local catalog or bundled snapshot while a refresh runs in the background. An unavailable provider or model returns 400 `MODEL_UNAVAILABLE`.
 2. Run one transaction: insert the document (on create), lock the document row `FOR UPDATE`, and reject if the current version's job is `queued` or `running`. Then insert a version with the next version number and an extraction job (`queued`, attempt 1, dispatch_seq 1), and set `current_version_id`.
 3. Respond **202** with the document. The API never calls Redis or the LLM. A rejected upload returns **409** with `{ error: "VERSION_IN_PROGRESS", currentVersion, status }`.
 
@@ -118,7 +118,7 @@ A heartbeat runs every 5 s (`LEASE_MS`/`HEARTBEAT_MS` configurable): `UPDATE …
 ### Extraction attempt
 
 1. Parse the PDF and store `parsed_text` and `normalized_text` on the version (overwriting is idempotent). If parsing fails or the text is empty, the job fails with a terminal error and is not retried automatically.
-2. Build the prompt from the field definitions and normalized text, call the LLM, and store the prompt and raw response on `extraction_attempts`.
+2. Build the prompt from the field definitions and raw parsed text. Call the LLM and store the prompt and raw response on `extraction_attempts`.
 3. Validate the response (below). This always produces exactly one record per expected field.
 4. Commit everything in **one transaction**, guarded by `WHERE attempt_token=$token AND lease_expires_at > now()` with a row lock on the job. The transaction inserts the values (`ON CONFLICT (document_version_id, field_key) DO NOTHING`), applies carry-over, and sets the job to `succeeded`. If the guard fails, nothing is written and the attempt is `abandoned`.
 5. On an LLM or network error or an invalid response shape, set `attempt < 3` → `queued`, `attempt+1`, `dispatch_seq+1`. Otherwise set `failed` with `last_error`.
@@ -134,7 +134,7 @@ Allowed only when the current version's job is `failed`. It sets `queued`, `atte
 ### LLM providers & model catalog
 
 - **Provider interface** (`packages/extraction`): `extract({ model, prompt, schema, signal }) → { raw, parsed | error }`. There are three implementations: `anthropic`, `openrouter`, and `fixture`. Each returns its raw response so the attempt row can store it, including when the response is invalid. API keys exist only in the worker and API env (`ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`) and never reach the browser.
-- **`GET /models`**: the API fetches `https://models.dev/api.json`, keeps only `anthropic` and `openrouter`, and caches the trimmed result in memory for 6 h. This cache is not durable and doesn't need to be. If the fetch fails, it serves a small trimmed snapshot committed in the repo (`packages/shared/src/models-snapshot.json`), so the dropdown and validation still work offline.
+- **`GET /models`** fetches the catalog, keeps only Anthropic and OpenRouter, and caches the result for 6 h. When the fetch fails it serves `apps/api/src/models-snapshot.json`. Upload and retry validation use the in-memory catalog or bundled snapshot without waiting for a fetch.
   - **Filter:** `structured_output || tool_call`, `status !== "deprecated"`, and `modalities.input` includes `text`.
   - **Model fields returned:** `{ provider, id, name, lab, logoUrl, costIn, costOut, context }`.
   - **Provider fields returned:** `{ id, name, configured, logoUrl }`, where `configured` means the key env var is set.
@@ -145,8 +145,8 @@ Allowed only when the current version's job is `failed`. It sets `queued`, `atte
 
 ### Evidence validation (pure, `packages/extraction`)
 
-- **Normalization** (applied the same way to the document text and the quote): NBSP becomes a space, then every run of whitespace (including newlines and tabs) collapses to a single space and the result is trimmed. Curly single and double quotes become straight quotes. Explicit ligatures (`ﬁ ﬂ ﬀ ﬃ ﬄ`) are expanded. **Case, digits, punctuation, currency symbols and hyphens are left unchanged.**
-- **Existence:** the normalized evidence must be a substring of the version's `normalized_text`, otherwise the field is a gap with `EVIDENCE_NOT_IN_TEXT`. More than one match adds `AMBIGUOUS_EVIDENCE`.
+- **Existence.** Evidence must be an exact substring of the version's `parsed_text`. A quote absent from that text becomes an `EVIDENCE_NOT_IN_TEXT` gap. More than one exact match adds `AMBIGUOUS_EVIDENCE`. Persist the quote as returned.
+- **Formatting normalization** applies during value derivation and cross-version comparisons. It collapses whitespace, folds typographic quotes, expands explicit ligatures and removes invisible soft hyphens. Older stored normalized quotes continue to work with carry-over and highlighting.
 - **Derivation:** the normalized value must be derivable from the evidence.
   - `money`, `percent` and `number`: some numeric token in the evidence parses to the value. Digits are required; the English number words zero–ninety-nine are also accepted.
   - `date`: some date expression in the evidence (`YYYY-MM-DD`, or `Month D, YYYY`) parses to the value.
@@ -157,25 +157,22 @@ Allowed only when the current version's job is `failed`. It sets `queued`, `atte
 
 ### Carry-over (pure function, applied inside the commit transaction)
 
-For each field of version N, look up version N-1's value for the same field and its current review. Carry the review over when **all** of these hold:
+For each field of version N, look up the same field and its latest review on the latest successfully extracted earlier version. Carry the review over when all of these hold.
 
 1. a previous review exists;
-2. **either** neither value is a gap, the old and new **extracted** `value_normalized` are equal (the corrected value is not used here), and the old `evidence` (normalized) is a substring of version N's `normalized_text`;
-3. **or** both values are gaps with the same `gap_reason`. This carries "confirmed absent" or a filled-in correction forward. It is safe because nothing in the evidence changed in a way extraction could detect.
+2. Both versions have extracted values and evidence for the field.
+3. The previous quote still appears in the new text, and either quote contains the other after formatting normalization.
+4. The extracted `value_normalized` strings agree.
 
-Conditions (3) and (4) referred to below are the value-equality and evidence-substring parts of clause 2.
-
-When all hold, insert a review row with `origin='carried_over'` and `carried_from_review_id`. Otherwise the value stays pending with `previous_value_id` set. If (4) holds but (3) fails, add the warning `DISAGREES_WITH_PREVIOUS_REVIEW`.
-
-Known limitation (to be documented): if the old quote survives in a historical passage of the new version while the field's meaning has changed and its value happens to be the same, the review is wrongly carried over.
+When all conditions hold, insert a review with `origin='carried_over'` and `carried_from_review_id`. Otherwise the new field stays pending with its `previous_value_id`, when available. Matching evidence with a different extracted value adds `DISAGREES_WITH_PREVIOUS_REVIEW`. Gaps require a fresh decision on each version. Repeated identical passages remain ambiguous.
 
 ### Read endpoints
 
 - `GET /documents`: list with type, title, current version number, status, and progress counts.
-- `GET /documents/:id`: the current version, its status, `last_error`, and its values (each with the effective value, current review, warnings, gap reason, and `previous` = previous value plus its review), plus `normalized_text` for highlighting.
+- `GET /documents/:id` returns the current version, its status, `last_error`, raw and normalized text, and its values. Each value includes its effective value, current and previous reviews, warnings, and gap reason.
 - `GET /documents/:id/versions/:version`: the same shape for any historical version.
 - `GET /documents/:id/progress`: `{ pending, approved, corrected, carriedOver, gaps }` for the current version.
-- `POST /values/:id/review`: `{ action: "approve" }` or `{ action: "correct", value: string, note?: string }`. This appends a review row and returns the value.
+- `POST /values/:id/review` accepts `{ action: "approve" }` or `{ action: "correct", value: string, note?: string }`. It locks the document row, appends a review on the current version and returns the value. Historical review writes return 409 `VERSION_READ_ONLY`.
 
 ### UI
 
@@ -192,14 +189,15 @@ A one-shot `seed` compose service runs after `migrate`. It inserts version 1 of 
 ```ts
 // packages/extraction/src/evidence.ts: pure, total, discriminated results; no throws for expected outcomes
 export type EvidenceCheck =
-  | { ok: true; matches: number }
+  | { ok: true; matches: number; quote: string }
   | { ok: false; reason: "EMPTY_EVIDENCE" | "EVIDENCE_NOT_IN_TEXT" };
 
-export function checkEvidence(normalizedText: string, evidence: string | null): EvidenceCheck {
-  const quote = normalize(evidence ?? "");
-  if (quote.length === 0) return { ok: false, reason: "EMPTY_EVIDENCE" };
-  const matches = countOccurrences(normalizedText, quote);
-  return matches > 0 ? { ok: true, matches } : { ok: false, reason: "EVIDENCE_NOT_IN_TEXT" };
+export function checkEvidence(parsedText: string, evidence: string | null | undefined): EvidenceCheck {
+  if (!evidence?.trim()) return { ok: false, reason: "EMPTY_EVIDENCE" };
+  const matches = countOccurrences(parsedText, evidence);
+  return matches > 0
+    ? { ok: true, matches, quote: evidence }
+    : { ok: false, reason: "EVIDENCE_NOT_IN_TEXT" };
 }
 ```
 
@@ -230,7 +228,7 @@ export function checkEvidence(normalizedText: string, evidence: string | null): 
 1. `docker compose up` on a clean machine migrates, seeds 3 documents (v1 only), and serves the UI. All three reach `extracted` (with a key) or `failed` with a visible reason (without one, unless `LLM_PROVIDER=fixture`).
 2. `POST /documents` returns 202 in under 200 ms with the LLM stubbed to take 30 s.
 3. Killing the worker mid-extraction, with or without `FLUSHALL`, ends with the document `extracted` or `failed`+retryable within 90 s of restart. It never stays in `extracting`.
-4. Every value is either a non-gap whose normalized evidence appears in that version's text, or a gap with `value: null` and a reason.
+4. Every extracted value carries an exact quote from that version's raw parsed text. Gaps have `value: null` and a visible reason.
 5. `median_household_income` is a gap for `doc-report-001`.
 6. After uploading `invoice-001.v2.pdf` with v1 fully reviewed, exactly `due_date` and `total_amount` are pending and the other three are `carried_over`. The pending ones show their v1 value and review.
 7. Uploading a version while the current one is `queued` or `extracting` returns 409, and the UI explains why.
@@ -243,7 +241,6 @@ export function checkEvidence(normalizedText: string, evidence: string | null): 
 
 - Second-LLM semantic verifier: adds cost and latency and doesn't guarantee correctness; human review covers it.
 - Canonical evidence span resolver: needs a parser per document type; the simple rule passes the fixtures.
-- Highlighting at raw-parser offsets: the highlight works on normalized text, which is enough to review.
 - Auth, multi-user reviewers, audit identity: one reviewer role.
 - SSE or websockets: status changes a few times per document; polling is enough.
 - Version queueing or superseding: we reject with 409 to keep inheritance predictable.
@@ -252,7 +249,7 @@ export function checkEvidence(normalizedText: string, evidence: string | null): 
 
 ## Resolved Decisions
 
-1. **Gaps and review:** gaps can be reviewed and their reviews carry over (see Review model and Carry-over).
+1. **Gaps and review.** Gaps are reviewable and keep their original reason visible after review. They return to pending in the next version.
 2. **Models:** Anthropic and OpenRouter, selected through a model dropdown backed by the models.dev catalog with logos. The default is `anthropic` / `claude-sonnet-5-5`.
 3. **Integration tests:** Testcontainers. Tests are self-contained, each run gets a clean Postgres and Redis, `FLUSHALL` and container kills can be scripted, and nothing depends on a compose stack already running.
 4. **Deploy:** decided at the end, after success criteria 1–10 are met.
