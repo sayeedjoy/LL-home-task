@@ -15,6 +15,8 @@ docker compose up --build
 - **For real LLM extraction**, copy `.env.example` to `.env` before starting Compose and set `ANTHROPIC_API_KEY`. The default is `anthropic/claude-sonnet-5-5`. To use OpenRouter as the default, set `OPENROUTER_API_KEY` and `LLM_PROVIDER=openrouter`. Uploads and retries also let you pick another configured model.
 - **For the offline demo**, start Compose with no key or set `LLM_PROVIDER=fixture`. This mode uses canned responses for the supplied PDFs. Use a configured LLM for other PDFs.
 
+**Dokploy.** Use Docker Compose with `./docker-compose.yml` as the Compose Path, and route your domain to `web` on container port `80`. The base file publishes no host ports. Local `docker compose up` loads `docker-compose.override.yml` automatically to publish the ports above.
+
 ### What to click first
 
 1. Open **Invoice — Meridian Office Supplies**. Each value sits beside its quote, and clicking a value highlights that quote in the document text. Correct the vendor name to `Meridian Office Supplies, LLC` and approve the other four fields.
